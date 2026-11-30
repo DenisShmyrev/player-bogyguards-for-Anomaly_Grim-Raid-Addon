@@ -334,6 +334,9 @@ end
 
 local ADDON_UNLOCK_RANK = { plate = 3, regen = 4, ammo = 5 }
 
+-- Dialog script_text uses the literal two-char sequence \n (same as summary_text).
+local DIALOG_NL = "\\n"
+
 local function addon_price_line(key)
 	if key == "plate" then
 		local parts = {}
@@ -343,8 +346,7 @@ local function addon_price_line(key)
 			parts[#parts + 1] = fmt(game.translate_string("hip_hangar_price_plate_level"),
 				label, info.absorb, price_wrap(PLATE_PRICE[lv]))
 		end
-		-- Space + real newline (not "\\n"): works in Anomaly dialog script_text.
-		return table.concat(parts, " \n")
+		return table.concat(parts, DIALOG_NL)
 	elseif key == "regen" then
 		return fmt(game.translate_string("hip_hangar_price_regen"),
 			price_wrap(REGEN_PRICE))
@@ -354,29 +356,41 @@ local function addon_price_line(key)
 end
 
 local function prices_addon_block()
-	local lines = {}
+	local sections = {}
 	local pri = player_rank_idx()
-	local rows = {
-		{ key = "plate", label = "hip_hangar_summary_plate", sid = "hip_hangar_boost_plate_offer" },
-		{ key = "regen", label = "hip_hangar_summary_regen", sid = "hip_hangar_boost_regen_offer" },
-		{ key = "ammo", label = "hip_hangar_summary_ammo", sid = "hip_hangar_boost_ammo_offer" },
-	}
-	for _, row in ipairs(rows) do
-		local need = ADDON_UNLOCK_RANK[row.key] or 99
-		if pri >= need then
-			lines[#lines + 1] = game.translate_string(row.sid) .. ": " .. addon_price_line(row.key)
-		else
-			lines[#lines + 1] = "- " .. game.translate_string(row.label)
-		end
+
+	-- Plates: header, then each level on its own line.
+	if pri >= (ADDON_UNLOCK_RANK.plate or 99) then
+		local parts = { game.translate_string("hip_hangar_boost_plate_offer") .. ":" }
+		parts[#parts + 1] = addon_price_line("plate")
+		sections[#sections + 1] = table.concat(parts, DIALOG_NL)
+	else
+		sections[#sections + 1] = "- " .. game.translate_string("hip_hangar_summary_plate")
 	end
-	lines[#lines + 1] = game.translate_string("hip_hangar_prices_bonus_note")
-	return table.concat(lines, " \n")
+
+	-- Medicine / ammo: single "Header: details" line each.
+	if pri >= (ADDON_UNLOCK_RANK.regen or 99) then
+		sections[#sections + 1] = game.translate_string("hip_hangar_boost_regen_offer")
+			.. ": " .. addon_price_line("regen")
+	else
+		sections[#sections + 1] = "- " .. game.translate_string("hip_hangar_summary_regen")
+	end
+
+	if pri >= (ADDON_UNLOCK_RANK.ammo or 99) then
+		sections[#sections + 1] = game.translate_string("hip_hangar_boost_ammo_offer")
+			.. ": " .. addon_price_line("ammo")
+	else
+		sections[#sections + 1] = "- " .. game.translate_string("hip_hangar_summary_ammo")
+	end
+
+	sections[#sections + 1] = game.translate_string("hip_hangar_prices_bonus_note")
+	return table.concat(sections, DIALOG_NL .. DIALOG_NL)
 end
 
 function prices_list_text()
 	local body = game.translate_string("hip_hangar_prices_list_core")
 	local addons = prices_addon_block()
-	return body .. " \n \n" .. addons
+	return body .. DIALOG_NL .. DIALOG_NL .. addons
 end
 
 local function ensure_contact_infoport()
@@ -2914,8 +2928,9 @@ function skip_boost_ammo()
 	return not can_buy_boost_ammo()
 end
 
+-- Fallback on dialog step 53: ammo when medicine is not unlocked yet.
 function can_take_ammo()
-	return skip_boost_plate() and skip_boost_med() and can_buy_boost_ammo()
+	return skip_boost_med() and can_buy_boost_ammo()
 end
 
 function skip_boost_med_and_ammo()
@@ -2985,21 +3000,24 @@ function boost_plate_intro_text()
 	end
 	lines[#lines + 1] = game.translate_string("hip_hangar_boost_plate_no")
 	lines[#lines + 1] = game.translate_string("hip_hangar_boost_plate_note")
-	return boost_wrap(table.concat(lines, "\\n"))
+	return boost_wrap(table.concat(lines, DIALOG_NL))
 end
 
 function boost_med_intro_text()
 	local head = game.translate_string("hip_hangar_boost_intro_med_head")
 	local line = fmt(game.translate_string("hip_hangar_boost_med_line"),
 		2, 3, hp_mult_for(pending.rank or 0), price_wrap(REGEN_PRICE))
-	return boost_wrap(head .. "\\n" .. line)
+	return boost_wrap(head .. DIALOG_NL .. line)
 end
 
 function boost_ammo_intro_text()
+	if not can_buy_boost_ammo() then
+		return " "
+	end
 	local head = game.translate_string("hip_hangar_boost_intro_ammo_head")
 	local line = fmt(game.translate_string("hip_hangar_boost_ammo_line"),
 		price_wrap(AMMO_PRICE))
-	return boost_wrap(head .. "\\n" .. line)
+	return boost_wrap(head .. DIALOG_NL .. line)
 end
 
 -- Strict NPC/actor alternation: this single NPC phrase shows whichever perk

@@ -386,27 +386,28 @@
 				<next>53</next>
 			</phrase>
 
-			<!-- Step 2: next available perk (NPC) -->
+			<!-- Step 2: medicine, or ammo if medicine is locked -->
 			<phrase id="53">
 				<script_text>hip_hangar_hire.boost_next_intro_text</script_text>
 				<next>531</next>
 				<next>532</next>
 				<next>561</next>
 				<next>562</next>
-				<next>507</next>
+				<next>508</next>
 			</phrase>
 			<phrase id="531">
 				<precondition>hip_hangar_hire.can_buy_boost_regen</precondition>
 				<text>hip_hangar_boost_med_yes</text>
 				<action>hip_hangar_hire.stage_boost_regen_yes</action>
-				<next>60</next>
+				<next>54</next>
 			</phrase>
 			<phrase id="532">
 				<precondition>hip_hangar_hire.can_buy_boost_regen</precondition>
 				<text>hip_hangar_boost_med_no</text>
 				<action>hip_hangar_hire.stage_boost_regen_no</action>
-				<next>60</next>
+				<next>54</next>
 			</phrase>
+			<!-- Fallback ammo on step 53 when medicine is not unlocked yet -->
 			<phrase id="561">
 				<precondition>hip_hangar_hire.can_take_ammo</precondition>
 				<text>hip_hangar_boost_ammo_yes</text>
@@ -419,8 +420,38 @@
 				<action>hip_hangar_hire.stage_boost_ammo_no</action>
 				<next>60</next>
 			</phrase>
+			<phrase id="508">
+				<precondition>hip_hangar_hire.skip_boost_med_and_ammo</precondition>
+				<text>hip_hangar_boost_done</text>
+				<next>60</next>
+			</phrase>
 			<phrase id="507">
 				<precondition>hip_hangar_hire.skip_boost_plate</precondition>
+				<text>hip_hangar_boost_done</text>
+				<next>60</next>
+			</phrase>
+
+			<!-- Step 3: ammo after medicine -->
+			<phrase id="54">
+				<script_text>hip_hangar_hire.boost_ammo_intro_text</script_text>
+				<next>541</next>
+				<next>542</next>
+				<next>543</next>
+			</phrase>
+			<phrase id="541">
+				<precondition>hip_hangar_hire.can_buy_boost_ammo</precondition>
+				<text>hip_hangar_boost_ammo_yes</text>
+				<action>hip_hangar_hire.stage_boost_ammo_yes</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="542">
+				<precondition>hip_hangar_hire.can_buy_boost_ammo</precondition>
+				<text>hip_hangar_boost_ammo_no</text>
+				<action>hip_hangar_hire.stage_boost_ammo_no</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="543">
+				<precondition>hip_hangar_hire.skip_boost_ammo</precondition>
 				<text>hip_hangar_boost_done</text>
 				<next>60</next>
 			</phrase>
