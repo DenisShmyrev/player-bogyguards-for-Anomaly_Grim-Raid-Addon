@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_hipboost">
+		<text>Хип: улучшения напарников</text>
+	</string>
+	<string id="ui_mcm_hipboost_title">
+		<text>Хип: улучшения напарников</text>
+	</string>
+	<string id="ui_mcm_hipboost_info">
+		<text>Настройки действуют только на бойцов, нанятых через Хипа. Другие напарники не затрагиваются.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_master">
+		<text>Главный выключатель: улучшения напарников</text>
+	</string>
+	<string id="ui_mcm_hipboost_master_desc">
+		<text>.\n\nВключает и выключает все функции на этой странице одновременно.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_regen">
+		<text>Восстановление HP</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_desc">
+		<text>.\n\nНанятые напарники медленно восстанавливают здоровье между перестрелками.</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_rate">
+		<text>Скорость восстановления HP (% в секунду)</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_rate_desc">
+		<text>.\n\n2 — это 2 процента макс. здоровья в секунду. Чем выше ранг игрока, тем быстрее восстановление (до +32%).</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_delay">
+		<text>Задержка восстановления после попадания (сек)</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_delay_desc">
+		<text>.\n\nВосстановление HP и саморемонт плиты начинаются только после того, как напарник не получал урона указанное время.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_rank">
+		<text>Мощь по рангу игрока</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_desc">
+		<text>.\n\nТолько для напарников. Их урон и восстановление зависят от ВАШЕГО ранга, а не от ранга нанятого бойца.</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_damage">
+		<text>Бонус урона за ранг (%)</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_damage_desc">
+		<text>.\n\nКаждый ранг добавляет столько процентов к урону напарника. Ранги: новичок=0, стажёр=1, бывалый/профи=2, ветеран/эксперт=3, мастер/легенда=4.</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_info">
+		<text>При найме напарник также восстанавливается до полного HP. В движке нет отдельной уставки макс. HP для NPC, поэтому "больше HP" реализовано как полное лечение при найме, более быстрое восстановление и более прочная плита на высоком ранге.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_plate">
+		<text>Включить щит-бронеплиту</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_desc">
+		<text>.\n\nДаёт напарнику временный щит с конечным ресурсом. Пули в грудь и руки поглощаются; попадания в голову и непулевой урон проходят насквозь, поэтому напарник может погибнуть.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_strong">
+		<text>Прочность плиты (множитель ресурса)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_strong_desc">
+		<text>.\n\n1.0 — стандарт. Больше — плита выдерживает больше попаданий до разрушения.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_absorb">
+		<text>Поглощение плиты (базовый %)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_absorb_desc">
+		<text>.\n\nБазовая доля урона пули, поглощаемая плитой. Тип плиты добавляет бонус: кевлар +0, сталь +10, керамика +20, полимер +30. Сумма ограничена 95%.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_repair">
+		<text>Саморемонт плиты в секунду (ресурс)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_repair_desc">
+		<text>.\n\nМедленно восстанавливает ресурс после задержки. 0.01 — примерно 100 секунд на полный ремонт стандартной плиты.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_msg">
+		<text>Показывать сообщения плиты</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_msg_desc">
+		<text>.\n\nСообщения "Бронеплита поглотила удар" и "Бронеплита разбилась!". Сообщения о поглощении не чаще раза в 2,5 секунды.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_plate_1">
+		<text>Плита для ранга 1 (стажёр)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_1_desc">
+		<text>.\n\nУ ранга 0 (новичок) плиты нет по задумке.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_2">
+		<text>Плита для ранга 2 (бывалый / профи)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_2_desc">
+		<text>.\n\nТип задаёт ёмкость и бонус поглощения.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_3">
+		<text>Плита для ранга 3 (ветеран / эксперт)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_3_desc">
+		<text>.\n\nТип задаёт ёмкость и бонус поглощения.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_4">
+		<text>Плита для ранга 4 (мастер / легенда)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_4_desc">
+		<text>.\n\nТип задаёт ёмкость и бонус поглощения.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_info">
+		<text>Ёмкость: кевлар 1.0, сталь 1.4, керамика 1.8, полимер 2.2 (умножается на прочность). Бонус поглощения: +0 / +10 / +20 / +30 процентов.</text>
+	</string>
+
+	<string id="ui_mcm_lst_hb_none">
+		<text>Нет</text>
+	</string>
+	<string id="ui_mcm_lst_hb_kevlar">
+		<text>Кевлар</text>
+	</string>
+	<string id="ui_mcm_lst_hb_plates">
+		<text>Стальные плиты</text>
+	</string>
+	<string id="ui_mcm_lst_hb_ceramic">
+		<text>Керамическая плита</text>
+	</string>
+	<string id="ui_mcm_lst_hb_polymer_up">
+		<text>Полимерный композит</text>
+	</string>
+
+	<string id="st_hip_boost_absorb">
+		<text>Бронеплита поглотила удар</text>
+	</string>
+	<string id="st_hip_boost_break">
+		<text>Бронеплита разбилась!</text>
+	</string>
+</string_table>

@@ -1,0 +1,3196 @@
+-- Hire one or two guards at the Radar hangar. They are not placed in the hangar.
+-- The contract lives in this script's save. Squads spawn beside the actor on any
+-- level other than l10_radar, the same way raid_utils.spawn_guide_squad does.
+-- Money is taken only when the player confirms the summary.
+-- Paid carry opens one cargo box. On a live exit with carry the squad and box are
+-- kept (pending_unload); after load on l10_radar loot is transfer_item'd into
+-- online raid_shelter_box_2 (same object/%), then the box/guards are dismissed.
+-- Unpaid gifts and death still wipe the contract on exit.
+-- Starting gun and outfit of our guards stay equipped. Other companions are ignored.
+-- A raid_guide_ / evacuation commander is removed on task fail, cancel, or complete (home).
+
+local HOME = "l10_radar"
+local MAX_UNLOAD_ATTEMPTS = 5
+local CONTACT_FEE = 15000
+local CONTACT_INFO = "hip_hangar_contact"
+local CARGO_SECTION = "hip_hangar_cargo_box"
+local PRICE = {
+	[0] = 8000,
+	[1] = 15000,
+	[2] = 25000,
+	[3] = 40000,
+	[4] = 60000,
+}
+local CARRY_BY_G = {
+	[0] = 4000,
+	[1] = 6000,
+	[2] = 8000,
+	[3] = 12000,
+	[4] = 16000,
+}
+-- Flat prices: four selectable plate levels, one regen option, one ammo option.
+local PLATE_PRICE = { [1] = 6400, [2] = 7900, [3] = 10900, [4] = 14000 }
+local REGEN_PRICE = 2500
+local AMMO_PRICE = 2000
+
+-- Mirrors hip_hangar_companion_boost balance (read-only preview).
+local PLATE_LEVEL_INFO = {
+	[1] = { name = "kevlar",     cap = 1.0, absorb = 40 },
+	[2] = { name = "plates",     cap = 1.4, absorb = 50 },
+	[3] = { name = "ceramic",    cap = 1.8, absorb = 60 },
+	[4] = { name = "polymer_up", cap = 2.2, absorb = 70 },
+}
+
+local function hp_mult_for(g)
+	return 1.25 + 0.25 * math.max(0, math.min(4, tonumber(g) or 0))
+end
+
+local function damage_bonus_for(g)
+	return 10 + 5 * math.max(0, math.min(4, tonumber(g) or 0))
+end
+
+local function boost_price(key, boosts)
+	local row = boosts or empty_boosts
+	if key == "plate" then
+		if not row.plate then return 0 end
+		return PLATE_PRICE[math.floor(tonumber(row.plate_level) or 0)] or 0
+	elseif key == "regen" then
+		return row.regen and REGEN_PRICE or 0
+	elseif key == "ammo" then
+		return row.ammo and AMMO_PRICE or 0
+	end
+	return 0
+end
+local PLAYER_RANK_IDX = {
+	novice = 1, trainee = 2, experienced = 3, professional = 4,
+	veteran = 5, expert = 6, master = 7, legend = 8,
+}
+local SQUAD = {
+	[0] = "hip_guard_stalker_0",
+	[1] = "hip_guard_stalker_1",
+	[2] = "hip_guard_stalker_2",
+	[3] = "hip_guard_stalker_3",
+	[4] = "hip_guard_stalker_4",
+}
+local PACK = {
+	[0] = "equ_small_pack",
+	[1] = "equ_small_military_pack",
+	[2] = "equ_military_pack",
+	[3] = "equ_tourist_pack",
+	[4] = "equ_tourist_pack",
+}
+local RANK_TEXT = {
+	[0] = "hip_hangar_rank_0",
+	[1] = "hip_hangar_rank_1",
+	[2] = "hip_hangar_rank_2",
+	[3] = "hip_hangar_rank_3",
+	[4] = "hip_hangar_rank_4",
+}
+
+local empty_boosts = { plate = false, plate_level = 0, regen = false, ammo = false }
+
+local function copy_boosts(src)
+	local row = { plate = false, plate_level = 0, regen = false, ammo = false }
+	if type(src) == "table" then
+		row.plate = src.plate and true or false
+		row.plate_level = math.max(0, math.min(4, math.floor(tonumber(src.plate_level) or 0)))
+		row.regen = src.regen and true or false
+		row.ammo = src.ammo and true or false
+	end
+	return row
+end
+
+local state = {
+	active = false,
+	count = 0,
+	rank = 0,
+	carry = false,
+	boosts = { plate = false, plate_level = 0, regen = false, ammo = false },
+	spawned = false,
+	dealt = false,
+	pending_unload = false,
+	unload_attempts = 0,
+	squad_ids = {},
+	member_ids = {}, -- stable NPC ids; survives removal from squad_members on death
+	temp_weapons = {}, -- [guard_id] = { item_id, ... } temporary SMG (+ammo), not in gear
+	deposits = {},
+	gear = {},
+	cargo_id = nil,
+	cargo_items = {},
+	cargo_loot = {}, -- item ids moved cargo→guard; never treat as starting gear
+	cargo_split_done = false,
+}
+local pending = { count = nil, rank = nil, carry = false, boosts = { plate = false, plate_level = 0, regen = false, ammo = false } }
+local escort = {}
+local last_unload = {}
+local busy = false
+local exchange_wrapped = nil
+local weight_wrapped = nil
+local companion_wrapped = nil
+local become_wrapped = nil
+local end_wrapped = nil
+local tick = 0
+local cargo_parked = false
+local cargo_seen_open = false
+
+local function actor_money()
+	if not (db and db.actor and db.actor.money) then
+		return 0
+	end
+	local ok, money = pcall(function()
+		return db.actor:money()
+	end)
+	if ok and type(money) == "number" then
+		return money
+	end
+	return 0
+end
+
+local function actor_rank_name()
+	if not (db and db.actor) then
+		return "novice"
+	end
+	local ok, name = pcall(function()
+		if ranks and ranks.get_obj_rank_name then
+			return ranks.get_obj_rank_name(db.actor)
+		end
+		return nil
+	end)
+	if ok and type(name) == "string" and name ~= "" then
+		return name
+	end
+	return "novice"
+end
+
+local function player_rank_idx()
+	return PLAYER_RANK_IDX[actor_rank_name()] or 1
+end
+
+local function player_equiv_p()
+	local name = actor_rank_name()
+	if name == "novice" then
+		return -1
+	end
+	if name == "trainee" then
+		return 0
+	end
+	if name == "experienced" then
+		return 1
+	end
+	if name == "professional" then
+		return 2
+	end
+	if name == "veteran" then
+		return 3
+	end
+	return 4
+end
+
+local function rank_diff(g)
+	if type(g) ~= "number" then
+		return 99
+	end
+	return g - player_equiv_p()
+end
+
+local function guard_rank_allowed(g)
+	local diff = rank_diff(g)
+	return diff < 2
+end
+
+local function unit_price(g)
+	if not PRICE[g] or not guard_rank_allowed(g) then
+		return nil
+	end
+	local base = PRICE[g]
+	local diff = rank_diff(g)
+	if diff <= -1 then
+		return math.floor(base * 0.85 + 0.5)
+	end
+	if diff == 0 then
+		return base
+	end
+	if diff == 1 then
+		return math.floor(base * 1.5 + 0.5)
+	end
+	return nil
+end
+
+local function carry_fee(g)
+	return CARRY_BY_G[g] or CARRY_BY_G[0]
+end
+
+local function addon_cost(g, boosts)
+	return boost_price("plate", boosts) + boost_price("regen", boosts) + boost_price("ammo", boosts)
+end
+
+function has_contact()
+	if not (db and db.actor and db.actor.has_info) then
+		return false
+	end
+	local ok, got = pcall(function()
+		return db.actor:has_info(CONTACT_INFO)
+	end)
+	return ok and got and true or false
+end
+
+function no_contact()
+	return not has_contact()
+end
+
+function can_show_prices()
+	return has_contact()
+end
+
+local function fmt(text, ...)
+	local ok, result = pcall(string.format, text, ...)
+	if not ok then return "" end
+	return result
+end
+
+-- Trade-style formatting: prices in d_orange, other values in the pale trade
+-- colour, thousands separated by a space (st_western_goods_dialogs.xml).
+local function money(v)
+	local s = tostring(math.floor(tonumber(v) or 0))
+	return (s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^%s+", ""))
+end
+
+local function price_wrap(v)
+	return "%c[d_orange]" .. money(v) .. " RU%c[default] "
+end
+
+local function value_wrap(v)
+	return "%c[250,255,232,208]" .. tostring(v) .. "%c[default] "
+end
+
+function intro_who_text()
+	local rank_name = game.translate_string("hip_hangar_contact_rank_name")
+	return fmt(game.translate_string("hip_hangar_intro_who"), value_wrap(rank_name), price_wrap(CONTACT_FEE))
+end
+
+-- Companion stat sheet, shown from the companion dialog before the inventory.
+local stats_npc_id = nil
+
+function can_show_guard_stats(a, b)
+	local npc = dialogs and dialogs.who_is_npc and dialogs.who_is_npc(a, b) or nil
+	if not (npc and npc.id) then
+		return false
+	end
+	local id = npc:id()
+	if not id or not is_our_guard(id) then
+		return false
+	end
+	stats_npc_id = id
+	return true
+end
+
+function guard_stats_text()
+	if not state.active then
+		return " "
+	end
+	local id = stats_npc_id
+	local g = tonumber(state.rank) or 0
+	local lines = { game.translate_string("hip_hangar_guard_stats_head") }
+	lines[#lines + 1] = fmt(game.translate_string("hip_hangar_guard_stats_tier"),
+		g + 1, game.translate_string(RANK_TEXT[g] or RANK_TEXT[0]))
+
+	local npc = id and level.object_by_id(id) or nil
+	if npc then
+		local ok_hp, hp = pcall(function() return npc.health end)
+		if ok_hp and type(hp) == "number" then
+			lines[#lines + 1] = fmt(game.translate_string("hip_hangar_guard_stats_hp"), math.floor(hp * 100 + 0.5))
+		end
+	end
+	lines[#lines + 1] = fmt(game.translate_string("hip_hangar_guard_stats_maxhp"), hp_mult_for(g))
+
+	local boosts = copy_boosts(state.boosts)
+	if boosts.plate then
+		local info = PLATE_LEVEL_INFO[boosts.plate_level]
+		local cond, maxc, broken = 0, 0, false
+		if hip_hangar_companion_boost and hip_hangar_companion_boost.hip_boost_status then
+			local ok, st = pcall(hip_hangar_companion_boost.hip_boost_status)
+			if ok and type(st) == "table" then
+				cond, maxc, broken = st.cond or 0, st.max or 0, st.broken and true or false
+			end
+		end
+		if info then
+			local durability = 0
+			if maxc and maxc > 0 then
+				durability = math.floor((cond / maxc) * 100 + 0.5)
+			end
+			lines[#lines + 1] = fmt(game.translate_string("hip_hangar_guard_stats_plate"),
+				game.translate_string("hip_hangar_boost_plate_" .. tostring(info.level or boosts.plate_level)),
+				info.absorb, durability)
+		end
+	end
+	if boosts.regen then
+		lines[#lines + 1] = game.translate_string("hip_hangar_guard_stats_regen")
+	end
+	if boosts.ammo then
+		lines[#lines + 1] = fmt(game.translate_string("hip_hangar_guard_stats_damage"), damage_bonus_for(g))
+	end
+	return "%c[120,200,255,255]" .. table.concat(lines, "\\n")
+end
+
+local ADDON_UNLOCK_RANK = { plate = 3, regen = 4, ammo = 5 }
+
+local function addon_price_line(key)
+	if key == "plate" then
+		local parts = {}
+		for lv = 1, 4 do
+			local info = PLATE_LEVEL_INFO[lv]
+			local label = game.translate_string("hip_hangar_boost_plate_" .. tostring(lv))
+			parts[#parts + 1] = fmt(game.translate_string("hip_hangar_price_plate_level"),
+				label, info.absorb, price_wrap(PLATE_PRICE[lv]))
+		end
+		-- Space + real newline (not "\\n"): works in Anomaly dialog script_text.
+		return table.concat(parts, " \n")
+	elseif key == "regen" then
+		return fmt(game.translate_string("hip_hangar_price_regen"),
+			price_wrap(REGEN_PRICE))
+	end
+	return fmt(game.translate_string("hip_hangar_price_ammo"),
+		price_wrap(AMMO_PRICE))
+end
+
+local function prices_addon_block()
+	local lines = {}
+	local pri = player_rank_idx()
+	local rows = {
+		{ key = "plate", label = "hip_hangar_summary_plate", sid = "hip_hangar_boost_plate_offer" },
+		{ key = "regen", label = "hip_hangar_summary_regen", sid = "hip_hangar_boost_regen_offer" },
+		{ key = "ammo", label = "hip_hangar_summary_ammo", sid = "hip_hangar_boost_ammo_offer" },
+	}
+	for _, row in ipairs(rows) do
+		local need = ADDON_UNLOCK_RANK[row.key] or 99
+		if pri >= need then
+			lines[#lines + 1] = game.translate_string(row.sid) .. ": " .. addon_price_line(row.key)
+		else
+			lines[#lines + 1] = "- " .. game.translate_string(row.label)
+		end
+	end
+	lines[#lines + 1] = game.translate_string("hip_hangar_prices_bonus_note")
+	return table.concat(lines, " \n")
+end
+
+function prices_list_text()
+	local body = game.translate_string("hip_hangar_prices_list_core")
+	local addons = prices_addon_block()
+	return body .. " \n \n" .. addons
+end
+
+local function ensure_contact_infoport()
+	if not (db and db.actor and db.actor.give_info_portion) then
+		return
+	end
+	if has_contact() then
+		return
+	end
+	pcall(function()
+		db.actor:give_info_portion(CONTACT_INFO)
+	end)
+end
+
+local function current_level()
+	local ok, name = pcall(function()
+		return level.name()
+	end)
+	if ok then
+		return name
+	end
+	return nil
+end
+
+local function section_defined(name)
+	local ok, ini = pcall(system_ini)
+	if not ok or not ini or not ini.section_exist then
+		return true
+	end
+	return ini:section_exist(name)
+end
+
+local function tip(text_id)
+	local text = game.translate_string(text_id)
+	if actor_menu and actor_menu.set_msg then
+		actor_menu.set_msg(1, text, 6)
+		return
+	end
+	if news_manager and news_manager.send_tip and db and db.actor then
+		news_manager.send_tip(db.actor, text, 0, "default", 6000)
+	end
+end
+
+local function count_parent_kids(parent_id)
+	if not parent_id then
+		return 0
+	end
+	local n = 0
+	local sim = alife()
+	if sim and sim.iterate_objects then
+		pcall(function()
+			sim:iterate_objects(function(se)
+				if se and se.id and se.parent_id == parent_id then
+					n = n + 1
+				end
+			end)
+		end)
+	end
+	return n
+end
+
+-- Never release a cargo box that still owns children: parent_id moves look done
+-- then release wipes the loot with the box.
+local function release_cargo_box()
+	local id = state.cargo_id
+	if not id then
+		state.cargo_items = {}
+		state.cargo_loot = {}
+		cargo_parked = false
+		cargo_seen_open = false
+		return true
+	end
+	local kids = count_parent_kids(id)
+	if kids > 0 then
+		printf("! [hip_hangar] refuse release_cargo_box id=%s kids=%s", tostring(id), kids)
+		return false
+	end
+	state.cargo_id = nil
+	state.cargo_items = {}
+	state.cargo_loot = {}
+	cargo_parked = false
+	cargo_seen_open = false
+	local se = alife_object(id)
+	if se then
+		pcall(function()
+			alife_release(se)
+		end)
+	end
+	return true
+end
+
+local function clear_contract()
+	state.active = false
+	state.count = 0
+	state.rank = 0
+	state.carry = false
+	state.boosts = copy_boosts(empty_boosts)
+	state.spawned = false
+	state.dealt = false
+	state.pending_unload = false
+	state.unload_attempts = 0
+	state.squad_ids = {}
+	state.member_ids = {}
+	state.temp_weapons = {}
+	state.deposits = {}
+	state.gear = {}
+	state.cargo_id = nil
+	state.cargo_items = {}
+	state.cargo_loot = {}
+	state.cargo_split_done = false
+	pending.count = nil
+	pending.rank = nil
+	pending.carry = false
+	pending.boosts = copy_boosts(empty_boosts)
+	cargo_parked = false
+	cargo_seen_open = false
+end
+
+local function gear_rows()
+	local rows = {}
+	for id, row in pairs(state.gear) do
+		local guns = {}
+		if type(row.guns) == "table" then
+			for gid, _ in pairs(row.guns) do
+				guns[#guns + 1] = gid
+			end
+		end
+		local kit = {}
+		if type(row.kit) == "table" then
+			for kid, _ in pairs(row.kit) do
+				kit[#kit + 1] = kid
+			end
+		end
+		rows[#rows + 1] = {
+			id = id,
+			gun = row.gun,
+			outfit = row.outfit,
+			guns = guns,
+			seen = row.seen_guns and true or false,
+			kit = kit,
+			kit_seen = row.kit_seen and true or false,
+		}
+	end
+	return rows
+end
+
+local function escort_rows()
+	local rows = {}
+	for task_id, npc_id in pairs(escort) do
+		rows[#rows + 1] = { task = task_id, id = npc_id }
+	end
+	return rows
+end
+
+function save_state(m_data)
+	m_data.hip_hangar_hire = {
+		active = state.active and true or false,
+		count = state.count,
+		rank = state.rank,
+		carry = state.carry and true or false,
+		boosts = copy_boosts(state.boosts),
+		spawned = state.spawned and true or false,
+		dealt = state.dealt and true or false,
+		pending_unload = state.pending_unload and true or false,
+		unload_attempts = state.unload_attempts or 0,
+		squad_ids = state.squad_ids,
+		member_ids = state.member_ids,
+		temp_weapons = (function()
+			local rows = {}
+			for gid, ids in pairs(state.temp_weapons or {}) do
+				local list = {}
+				if type(ids) == "table" then
+					for _, id in ipairs(ids) do
+						list[#list + 1] = id
+					end
+				end
+				rows[#rows + 1] = { guard = gid, items = list }
+			end
+			return rows
+		end)(),
+		deposits = state.deposits,
+		gear = gear_rows(),
+		cargo_id = state.cargo_id,
+		cargo_items = state.cargo_items,
+		cargo_loot = (function()
+			local list = {}
+			for id, _ in pairs(state.cargo_loot or {}) do
+				list[#list + 1] = id
+			end
+			return list
+		end)(),
+		cargo_split_done = state.cargo_split_done and true or false,
+		escort = escort_rows(),
+		last_unload = last_unload,
+	}
+end
+
+function load_state(m_data)
+	local saved = m_data and m_data.hip_hangar_hire
+	if type(saved) ~= "table" then
+		return
+	end
+	state.active = saved.active and true or false
+	state.count = tonumber(saved.count) or 0
+	state.rank = tonumber(saved.rank) or 0
+	state.carry = saved.carry and true or false
+	state.boosts = copy_boosts(saved.boosts)
+	-- Legacy saves had no plate level: map the old tier-based plate onto 1..4.
+	if state.boosts.plate and state.boosts.plate_level == 0 then
+		state.boosts.plate_level = math.max(1, math.min(4, tonumber(state.rank) or 1))
+	end
+	state.spawned = saved.spawned and true or false
+	state.dealt = saved.dealt and true or false
+	state.pending_unload = saved.pending_unload and true or false
+	state.unload_attempts = tonumber(saved.unload_attempts) or 0
+	state.squad_ids = {}
+	if type(saved.squad_ids) == "table" then
+		for _, sid in ipairs(saved.squad_ids) do
+			local n = tonumber(sid)
+			if n then
+				state.squad_ids[#state.squad_ids + 1] = n
+			end
+		end
+	end
+	state.member_ids = {}
+	if type(saved.member_ids) == "table" then
+		for _, mid in ipairs(saved.member_ids) do
+			local n = tonumber(mid)
+			if n then
+				state.member_ids[#state.member_ids + 1] = n
+			end
+		end
+	end
+	state.temp_weapons = {}
+	if type(saved.temp_weapons) == "table" then
+		for _, row in ipairs(saved.temp_weapons) do
+			if type(row) == "table" and row.guard then
+				local gid = tonumber(row.guard) or row.guard
+				local list = {}
+				if type(row.items) == "table" then
+					for _, id in ipairs(row.items) do
+						local n = tonumber(id)
+						if n then
+							list[#list + 1] = n
+						end
+					end
+				end
+				state.temp_weapons[gid] = list
+			end
+		end
+	end
+	state.deposits = {}
+	if type(saved.deposits) == "table" then
+		for _, row in ipairs(saved.deposits) do
+			if type(row) == "table" and row.id and row.guard then
+				state.deposits[#state.deposits + 1] = {
+					id = tonumber(row.id) or row.id,
+					guard = tonumber(row.guard) or row.guard,
+				}
+			end
+		end
+	end
+	state.gear = {}
+	if type(saved.gear) == "table" then
+		for _, row in ipairs(saved.gear) do
+			if type(row) == "table" and row.id then
+				local guns = {}
+				if type(row.guns) == "table" then
+					for _, gid in ipairs(row.guns) do
+						local n = tonumber(gid)
+						if n then
+							guns[n] = true
+						end
+					end
+				end
+				local gun = tonumber(row.gun) or row.gun
+				if gun then
+					guns[gun] = true
+				end
+					local kit = {}
+				if type(row.kit) == "table" then
+					for _, kid in ipairs(row.kit) do
+						local n = tonumber(kid)
+						if n then
+							kit[n] = true
+						end
+					end
+				end
+				state.gear[tonumber(row.id) or row.id] = {
+					gun = gun,
+					outfit = tonumber(row.outfit) or row.outfit,
+					guns = guns,
+					seen_guns = row.seen and true or (gun and true or false),
+					kit = kit,
+					kit_seen = row.kit_seen and true or false,
+				}
+			end
+		end
+	end
+	state.cargo_id = tonumber(saved.cargo_id) or saved.cargo_id
+	state.cargo_split_done = saved.cargo_split_done and true or false
+	state.cargo_items = {}
+	if type(saved.cargo_items) == "table" then
+		for _, item_id in ipairs(saved.cargo_items) do
+			local n = tonumber(item_id)
+			if n then
+				state.cargo_items[#state.cargo_items + 1] = n
+			end
+		end
+	end
+	state.cargo_loot = {}
+	if type(saved.cargo_loot) == "table" then
+		for _, item_id in ipairs(saved.cargo_loot) do
+			local n = tonumber(item_id)
+			if n then
+				state.cargo_loot[n] = true
+			end
+		end
+	end
+	escort = {}
+	if type(saved.escort) == "table" then
+		for _, row in ipairs(saved.escort) do
+			if type(row) == "table" and row.task and row.id then
+				escort[tostring(row.task)] = tonumber(row.id) or row.id
+			end
+		end
+	end
+	last_unload = {}
+	if type(saved.last_unload) == "table" then
+		last_unload = saved.last_unload
+	end
+	if state.active then
+		ensure_contact_infoport()
+	end
+end
+
+local function our_guards()
+	local set = {}
+	for _, sid in ipairs(state.squad_ids) do
+		local squad = alife_object(sid)
+		if squad and squad.squad_members then
+			pcall(function()
+				for m in squad:squad_members() do
+					set[m.id] = squad
+				end
+			end)
+		end
+	end
+	return set
+end
+
+-- Stable member list (includes dead NPCs removed from squad_members).
+local function track_member(id)
+	if not id then
+		return
+	end
+	if not state.member_ids then
+		state.member_ids = {}
+	end
+	for _, mid in ipairs(state.member_ids) do
+		if mid == id then
+			return
+		end
+	end
+	state.member_ids[#state.member_ids + 1] = id
+end
+
+local function tracked_guard_ids()
+	local set = {}
+	if state.member_ids then
+		for _, id in ipairs(state.member_ids) do
+			set[id] = true
+		end
+	end
+	-- Fallbacks: live squad, gear snapshots, deposits (legacy saves / mid-session).
+	for id, _ in pairs(our_guards()) do
+		set[id] = true
+	end
+	for id, _ in pairs(state.gear or {}) do
+		set[id] = true
+	end
+	for _, row in ipairs(state.deposits or {}) do
+		if row.guard then
+			set[row.guard] = true
+		end
+	end
+	return set
+end
+
+-- Read-only accessors for companion add-ons in this mod. Do not mutate state.
+-- Only the squads of an active contract are reported.
+function is_our_guard(id)
+	if not state.active or not id then
+		return false
+	end
+	if tracked_guard_ids()[id] then
+		return true
+	end
+	return our_guards()[id] and true or false
+end
+
+function guard_ids()
+	local ids = {}
+	if not state.active then
+		return ids
+	end
+	for id, _ in pairs(tracked_guard_ids()) do
+		ids[#ids + 1] = id
+	end
+	return ids
+end
+
+function contract_guard_tier()
+	if not state.active then
+		return 0
+	end
+	return tonumber(state.rank) or 0
+end
+
+function contract_boosts()
+	if not state.active then
+		return copy_boosts(empty_boosts)
+	end
+	return copy_boosts(state.boosts)
+end
+
+local function guard_alive(id)
+	local go = level.object_by_id(id)
+	if go and go.alive then
+		local ok, alive = pcall(function()
+			return go:alive()
+		end)
+		if ok then
+			return alive and true or false
+		end
+	end
+	local se = alife_object(id)
+	if not se or not se.alive then
+		return false
+	end
+	local ok, alive = pcall(function()
+		return se:alive()
+	end)
+	return ok and alive and true or false
+end
+
+local function item_holder(item_id)
+	local go = level.object_by_id(item_id)
+	if go and go.parent then
+		local parent = go:parent()
+		if parent and parent.id then
+			return parent:id()
+		end
+	end
+	local se = alife_object(item_id)
+	if se then
+		return se.parent_id
+	end
+	return nil
+end
+
+local function remember(item_id, guard_id)
+	for _, row in ipairs(state.deposits) do
+		if row.id == item_id then
+			row.guard = guard_id
+			return
+		end
+	end
+	state.deposits[#state.deposits + 1] = { id = item_id, guard = guard_id }
+end
+
+local function forget(item_id)
+	local kept = {}
+	for _, row in ipairs(state.deposits) do
+		if row.id ~= item_id then
+			kept[#kept + 1] = row
+		end
+	end
+	state.deposits = kept
+end
+
+local function remember_cargo(item_id)
+	for _, id in ipairs(state.cargo_items) do
+		if id == item_id then
+			return
+		end
+	end
+	state.cargo_items[#state.cargo_items + 1] = item_id
+end
+
+local function forget_cargo(item_id)
+	local kept = {}
+	for _, id in ipairs(state.cargo_items) do
+		if id ~= item_id then
+			kept[#kept + 1] = id
+		end
+	end
+	state.cargo_items = kept
+end
+
+local function note_exchange(from_obj, to_obj, item)
+	if not state.active then
+		return
+	end
+	if not (from_obj and to_obj and item and item.id) then
+		return
+	end
+	local item_id = item:id()
+	local from_id = from_obj:id()
+	local to_id = to_obj:id()
+	if not item_id then
+		return
+	end
+	if state.cargo_id and (from_id == state.cargo_id or to_id == state.cargo_id) then
+		if to_id == state.cargo_id and from_id == AC_ID then
+			remember_cargo(item_id)
+		elseif from_id == state.cargo_id and to_id == AC_ID then
+			forget_cargo(item_id)
+		end
+		return
+	end
+	local guards = our_guards()
+	if from_id == AC_ID and guards[to_id] and guard_alive(to_id) then
+		remember(item_id, to_id)
+	elseif guards[from_id] and to_id == AC_ID then
+		forget(item_id)
+	end
+end
+
+local function item_weight(item)
+	if item and item.weight then
+		local ok, w = pcall(function()
+			return item:weight()
+		end)
+		if ok and type(w) == "number" then
+			return w
+		end
+	end
+	if item and item.section and ini_sys and ini_sys.r_float_ex then
+		local ok, w = pcall(function()
+			return ini_sys:r_float_ex(item:section(), "inv_weight")
+		end)
+		if ok and type(w) == "number" then
+			return w
+		end
+	end
+	return 0
+end
+
+local function pack_weight_full(rank_g)
+	local sec = PACK[rank_g or state.rank] or PACK[0]
+	local full = nil
+	if ini_sys and ini_sys.r_float_ex then
+		local ok, value = pcall(function()
+			return ini_sys:r_float_ex(sec, "additional_inventory_weight")
+		end)
+		if ok and type(value) == "number" then
+			full = value
+		end
+	end
+	if (type(full) ~= "number" or full <= 0) and ini_sys and ini_sys.line_exist and ini_sys.r_float then
+		local ok, value = pcall(function()
+			if ini_sys:line_exist(sec, "additional_inventory_weight") then
+				return ini_sys:r_float(sec, "additional_inventory_weight")
+			end
+			return nil
+		end)
+		if ok and type(value) == "number" then
+			full = value
+		end
+	end
+	if type(full) ~= "number" or full <= 0 then
+		printf("! [hip_hangar] no additional_inventory_weight on %s", tostring(sec))
+		return 0
+	end
+	return full
+end
+
+local function guard_weight_max(rank_g)
+	return math.floor(pack_weight_full(rank_g) / 2)
+end
+
+local function carry_limit()
+	local people = (state.count == 2) and 2 or 1
+	return guard_weight_max() * people
+end
+
+local function guard_inventory_weight(guard_id)
+	local go = level.object_by_id(guard_id)
+	if go and go.get_total_weight then
+		local ok, w = pcall(function()
+			return go:get_total_weight()
+		end)
+		if ok and type(w) == "number" then
+			return w
+		end
+	end
+	return 0
+end
+
+local function cargo_weight_from_tracker()
+	local total = 0
+	local kept = {}
+	for _, item_id in ipairs(state.cargo_items) do
+		if item_holder(item_id) == state.cargo_id then
+			kept[#kept + 1] = item_id
+			local go = level.object_by_id(item_id)
+			if go then
+				total = total + item_weight(go)
+			else
+				local se = alife_object(item_id)
+				if se and se.section_name and ini_sys and ini_sys.r_float_ex then
+					local ok, w = pcall(function()
+						return ini_sys:r_float_ex(se:section_name(), "inv_weight")
+					end)
+					if ok and type(w) == "number" then
+						total = total + w
+					end
+				end
+			end
+		end
+	end
+	state.cargo_items = kept
+	return total
+end
+
+local function cargo_weight()
+	local go = state.cargo_id and level.object_by_id(state.cargo_id)
+	if not go then
+		return cargo_weight_from_tracker()
+	end
+	local total = 0
+	local ids = {}
+	local function scan(method_name)
+		local method = go[method_name]
+		if not method then
+			return false
+		end
+		local scanned_ids = {}
+		local seen = {}
+		local scanned_total = 0
+		local ok = pcall(function()
+			method(go, function(owner, itm)
+				if not (itm and itm.id) then
+					return
+				end
+				local item_id = itm:id()
+				if not item_id or seen[item_id] then
+					return
+				end
+				seen[item_id] = true
+				scanned_ids[#scanned_ids + 1] = item_id
+				scanned_total = scanned_total + item_weight(itm)
+			end)
+		end)
+		if not ok then
+			return false
+		end
+		ids = scanned_ids
+		total = scanned_total
+		return true
+	end
+	if not scan("iterate_inventory_box") and not scan("iterate_inventory") then
+		return cargo_weight_from_tracker()
+	end
+	state.cargo_items = ids
+	return total
+end
+
+local function banned_cargo(item)
+	if not item then
+		return true
+	end
+	if IsArtefact and IsArtefact(item) then
+		return true
+	end
+	local sec = item.section and item:section() or nil
+	if not sec or not ini_sys or not ini_sys.r_string_ex then
+		return false
+	end
+	local ok, kind = pcall(function()
+		return ini_sys:r_string_ex(sec, "kind")
+	end)
+	return ok and kind == "i_arty_cont"
+end
+
+local function refuse_guard(from_obj, to_obj, item)
+	if not (state.active and from_obj and to_obj and item) then
+		return false
+	end
+	if from_obj:id() ~= AC_ID then
+		return false
+	end
+	local to_id = to_obj:id()
+	local guards = our_guards()
+	if not (guards[to_id] and guard_alive(to_id)) then
+		return false
+	end
+	local max = guard_weight_max()
+	if max > 0 and guard_inventory_weight(to_id) + item_weight(item) > max then
+		tip("hip_hangar_cargo_heavy")
+		return true
+	end
+	return false
+end
+
+local function refuse_cargo(from_obj, to_obj, item)
+	if not (state.active and state.carry and state.cargo_id and from_obj and to_obj and item) then
+		return false
+	end
+	if from_obj:id() ~= AC_ID or to_obj:id() ~= state.cargo_id then
+		return false
+	end
+	if banned_cargo(item) then
+		tip("hip_hangar_cargo_arty")
+		return true
+	end
+	local limit = carry_limit()
+	if cargo_weight() + item_weight(item) > limit then
+		tip("hip_hangar_cargo_heavy")
+		return true
+	end
+	return false
+end
+
+local function hook_exchange()
+	local UI = ui_inventory and ui_inventory.UIInventory
+	if not (UI and UI.On_Item_Exchange) then
+		return
+	end
+	if UI.On_Item_Exchange == exchange_wrapped then
+		return
+	end
+	local original = UI.On_Item_Exchange
+	exchange_wrapped = function(self, from_obj, to_obj, item, ...)
+		if refuse_guard(from_obj, to_obj, item) or refuse_cargo(from_obj, to_obj, item) then
+			if self and self.On_Item_Update then
+				pcall(function()
+					self:On_Item_Update()
+				end)
+			end
+			return
+		end
+		local result = original(self, from_obj, to_obj, item, ...)
+		pcall(note_exchange, from_obj, to_obj, item)
+		return result
+	end
+	UI.On_Item_Exchange = exchange_wrapped
+end
+
+local function hook_weight()
+	local UI = ui_inventory and ui_inventory.UIInventory
+	if not (UI and UI.UpdateWeight) then
+		return
+	end
+	if UI.UpdateWeight == weight_wrapped then
+		return
+	end
+	local original = UI.UpdateWeight
+	weight_wrapped = function(self, ...)
+		local result = original(self, ...)
+		if state.active and state.carry and self and self.npc_id == state.cargo_id and self.npc_weight_max then
+			self.npc_weight_max:Show(true)
+			self.npc_weight_max:SetText(string.format("(max %s %s)", carry_limit(), game.translate_string("st_kg")))
+		end
+		return result
+	end
+	UI.UpdateWeight = weight_wrapped
+end
+
+local function shelter_box()
+	if get_story_se_object then
+		local se = get_story_se_object("raid_shelter_box_2")
+		if se then
+			return se
+		end
+	end
+	local sim = alife()
+	if sim and sim.story_object then
+		return sim:story_object("raid_shelter_box_2")
+	end
+	return nil
+end
+
+-- Cargo stays online for a fast open, 2 m under the actor so the mesh is not at the feet.
+-- Level and game vertex stay the actor's; only Y moves.
+local function cargo_pos()
+	local p = db.actor:position()
+	return vector():set(p.x, p.y - 2, p.z)
+end
+
+-- Engine asserts m_bOnline on switch_offline when already offline; pcall cannot catch it.
+local function safe_switch_offline(se)
+	if not se or not se.switch_offline then
+		return
+	end
+	if se.online == true or (level and level.object_by_id and level.object_by_id(se.id)) then
+		se:switch_offline()
+	end
+end
+
+local function safe_switch_online(se)
+	if not se or not se.switch_online then
+		return
+	end
+	if not (se.online == true or (level and level.object_by_id and level.object_by_id(se.id))) then
+		se:switch_online()
+	end
+end
+
+local function bring_cargo_online()
+	if not state.cargo_id then
+		return nil
+	end
+	local se = alife_object(state.cargo_id)
+	if not se then
+		return nil
+	end
+	if db and db.actor then
+		se.position = cargo_pos()
+		se.m_level_vertex_id = db.actor:level_vertex_id()
+		se.m_game_vertex_id = db.actor:game_vertex_id()
+	end
+	local go = level.object_by_id(se.id)
+	if not go then
+		pcall(function()
+			safe_switch_online(se)
+		end)
+		go = level.object_by_id(se.id)
+	end
+	if go then
+		cargo_parked = false
+	end
+	return go
+end
+
+-- GO for raid_shelter_box_2 (switch_online if needed). SE is also returned.
+local function shelter_box_go()
+	local se = shelter_box()
+	if not se then
+		return nil, nil
+	end
+	local go = level.object_by_id(se.id)
+	if not go then
+		pcall(function()
+			safe_switch_online(se)
+		end)
+		go = level.object_by_id(se.id)
+	end
+	if not go and get_story_object then
+		go = get_story_object("raid_shelter_box_2")
+	end
+	return go, se
+end
+
+-- Fallback when transfer_item cannot run: SE parent_id onto shelter box (same id, same %).
+local function reparent_se_into_box(item_id, holder_id, box_se)
+	if not (box_se and box_se.id) or item_holder(item_id) ~= holder_id then
+		return false
+	end
+	local se = alife_object(item_id)
+	if not se then
+		return false
+	end
+	local target = box_se.id
+	local ok_set = pcall(function()
+		se.parent_id = target
+	end)
+	if not ok_set then
+		return false
+	end
+	if item_holder(item_id) == target then
+		printf("[hip_hangar] reparent_into_box id=%s parent=%s", tostring(item_id), tostring(target))
+		return true
+	end
+	return false
+end
+
+-- Preferred path: holder_go:transfer_item(item_go, box_go). Else SE parent_id reparent.
+local function transfer_into_box(item_id, holder_id, box_go, box_se)
+	if not (box_go or box_se) or item_holder(item_id) ~= holder_id then
+		return false
+	end
+	local item_go = level.object_by_id(item_id)
+	local holder_go = level.object_by_id(holder_id)
+	if not item_go then
+		local se = alife_object(item_id)
+		if se then
+			pcall(function()
+				safe_switch_online(se)
+			end)
+			item_go = level.object_by_id(item_id)
+		end
+	end
+	if not holder_go then
+		local hse = alife_object(holder_id)
+		if hse then
+			pcall(function()
+				safe_switch_online(hse)
+			end)
+			holder_go = level.object_by_id(holder_id)
+		end
+	end
+	if item_go and holder_go and holder_go.transfer_item and box_go then
+		local ok = pcall(function()
+			holder_go:transfer_item(item_go, box_go)
+		end)
+		if ok and item_holder(item_id) == box_go:id() then
+			return true
+		end
+	end
+	if not box_se and box_go then
+		box_se = alife_object(box_go:id())
+	end
+	return reparent_se_into_box(item_id, holder_id, box_se)
+end
+
+local function reparent_se_to_holder(item_id, holder_id, target_id)
+	if item_holder(item_id) ~= holder_id then
+		return false
+	end
+	local se = alife_object(item_id)
+	if not se then
+		return false
+	end
+	local ok = pcall(function()
+		se.parent_id = target_id
+	end)
+	return ok and item_holder(item_id) == target_id
+end
+
+local function cargo_trace(fmt, ...)
+	printf("[hip_hangar] " .. fmt, ...)
+	if type(hip_hangar_log) == "function" then
+		pcall(hip_hangar_log, fmt, ...)
+	elseif hip_hangar_companion_boost and hip_hangar_companion_boost.hip_hangar_log then
+		pcall(hip_hangar_companion_boost.hip_hangar_log, fmt, ...)
+	end
+end
+
+local function mark_cargo_on_guard(item_id, guard_id)
+	forget_cargo(item_id)
+	remember(item_id, guard_id)
+	if not state.cargo_loot then
+		state.cargo_loot = {}
+	end
+	state.cargo_loot[item_id] = true
+	-- Cargo loot must never stick in the starting-kit snapshot.
+	local row = state.gear[guard_id]
+	if row then
+		if row.kit then
+			row.kit[item_id] = nil
+		end
+		if row.guns then
+			row.guns[item_id] = nil
+		end
+		if row.gun == item_id then
+			row.gun = nil
+		end
+	end
+end
+
+-- Move one cargo item into a (possibly dead) guard's inventory.
+local function move_cargo_to_guard(item_id, guard_id)
+	if not (state.active and state.carry and state.cargo_id) then
+		return false
+	end
+	if item_holder(item_id) ~= state.cargo_id then
+		return false
+	end
+	local item_go = level.object_by_id(item_id)
+	if not item_go then
+		local se = alife_object(item_id)
+		if se then
+			pcall(function()
+				safe_switch_online(se)
+			end)
+			item_go = level.object_by_id(item_id)
+		end
+	end
+	local guard_go = level.object_by_id(guard_id)
+	if not guard_go then
+		local gse = alife_object(guard_id)
+		if gse then
+			pcall(function()
+				safe_switch_online(gse)
+			end)
+			guard_go = level.object_by_id(guard_id)
+		end
+	end
+	local cargo_go = level.object_by_id(state.cargo_id)
+	if not cargo_go then
+		local cse = alife_object(state.cargo_id)
+		if cse then
+			pcall(function()
+				safe_switch_online(cse)
+			end)
+			cargo_go = level.object_by_id(state.cargo_id)
+		end
+	end
+	if item_go and guard_go and cargo_go and cargo_go.transfer_item then
+		pcall(function()
+			cargo_go:transfer_item(item_go, guard_go)
+		end)
+	end
+	-- transfer_item can move the item while item_holder lags one frame (or already
+	-- shows guard). Treat "already on guard" as success so we don't log a false FAIL.
+	if item_holder(item_id) == guard_id then
+		mark_cargo_on_guard(item_id, guard_id)
+		cargo_trace("move_cargo_to_guard ok id=%s guard=%s", tostring(item_id), tostring(guard_id))
+		return true
+	end
+	if reparent_se_to_holder(item_id, state.cargo_id, guard_id) then
+		mark_cargo_on_guard(item_id, guard_id)
+		cargo_trace("move_cargo_to_guard ok reparent id=%s guard=%s", tostring(item_id), tostring(guard_id))
+		return true
+	end
+	-- Final check after reparent attempt.
+	if item_holder(item_id) == guard_id then
+		mark_cargo_on_guard(item_id, guard_id)
+		cargo_trace("move_cargo_to_guard ok late id=%s guard=%s", tostring(item_id), tostring(guard_id))
+		return true
+	end
+	cargo_trace("move_cargo_to_guard FAIL id=%s guard=%s holder=%s",
+		tostring(item_id), tostring(guard_id), tostring(item_holder(item_id)))
+	return false
+end
+
+local function is_starting_gear(guard_id, item_id)
+	if not item_id then
+		return false
+	end
+	-- Items that came from the cargo box are raid loot, not starting kit.
+	if state.cargo_loot and state.cargo_loot[item_id] then
+		return false
+	end
+	local row = state.gear[guard_id]
+	if not row then
+		return false
+	end
+	if row.outfit == item_id then
+		return true
+	end
+	if row.gun == item_id then
+		return true
+	end
+	if row.guns and row.guns[item_id] then
+		return true
+	end
+	if row.kit and row.kit[item_id] then
+		return true
+	end
+	return false
+end
+
+local function guard_loot_ids(guard_id)
+	local list = {}
+	local seen = {}
+	local function add(item_id)
+		if not item_id or seen[item_id] then
+			return
+		end
+		if item_holder(item_id) ~= guard_id then
+			return
+		end
+		if is_starting_gear(guard_id, item_id) then
+			return
+		end
+		seen[item_id] = true
+		list[#list + 1] = item_id
+	end
+	for _, row in ipairs(state.deposits) do
+		if row.guard == guard_id then
+			add(row.id)
+		end
+	end
+	local go = level.object_by_id(guard_id)
+	if go and go.iterate_inventory then
+		pcall(function()
+			go:iterate_inventory(function(owner, itm)
+				if itm and itm.id then
+					add(itm:id())
+				end
+			end)
+		end)
+	end
+	local sim = alife()
+	if sim and sim.iterate_objects then
+		pcall(function()
+			sim:iterate_objects(function(se)
+				if se and se.id and se.parent_id == guard_id then
+					add(se.id)
+				end
+			end)
+		end)
+	end
+	return list
+end
+
+local function count_living_deposits()
+	local n = 0
+	for _, row in ipairs(state.deposits) do
+		if guard_alive(row.guard) and item_holder(row.id) == row.guard then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+local function cargo_ids()
+	local list = {}
+	local seen = {}
+	local function add(item_id)
+		if item_id and not seen[item_id] and item_holder(item_id) == state.cargo_id then
+			seen[item_id] = true
+			list[#list + 1] = item_id
+		end
+	end
+	for _, item_id in ipairs(state.cargo_items) do
+		add(item_id)
+	end
+	local go = state.cargo_id and level.object_by_id(state.cargo_id)
+	if go and go.iterate_inventory_box then
+		pcall(function()
+			go:iterate_inventory_box(function(owner, itm)
+				if itm and itm.id then
+					add(itm:id())
+				end
+			end)
+		end)
+	end
+	if state.cargo_id then
+		local sim = alife()
+		if sim and sim.iterate_objects then
+			pcall(function()
+				sim:iterate_objects(function(se)
+					if se and se.id and se.parent_id == state.cargo_id then
+						add(se.id)
+					end
+				end)
+			end)
+		end
+	end
+	return list
+end
+
+local function move_cargo(box_go, box_se)
+	if not (box_go or box_se) then
+		box_go, box_se = shelter_box_go()
+	end
+	if not (box_go or box_se) then
+		printf("! [hip_hangar] raid_shelter_box_2 is missing")
+		return 0, 0, 0
+	end
+	bring_cargo_online()
+	local ids = cargo_ids()
+	local found = #ids
+	local moved = 0
+	for _, item_id in ipairs(ids) do
+		if transfer_into_box(item_id, state.cargo_id, box_go, box_se) then
+			moved = moved + 1
+		end
+	end
+	local left = found - moved
+	cargo_trace("move_cargo found=%s moved=%s left=%s", found, moved, left)
+	return found, moved, left
+end
+
+local function dump_guard_inventories(box_go, box_se)
+	local found = 0
+	local moved = 0
+	if not (box_go or box_se) then
+		box_go, box_se = shelter_box_go()
+	end
+	if not (box_go or box_se) then
+		cargo_trace("dump_guard_inventories found=0 moved=0 left=0 (no shelter box)")
+		return 0, 0, 0
+	end
+	local guards = tracked_guard_ids()
+	for guard_id, _ in pairs(guards) do
+		local ids = guard_loot_ids(guard_id)
+		cargo_trace("guard_loot_ids guard=%s count=%s", tostring(guard_id), tostring(#ids))
+		for _, item_id in ipairs(ids) do
+			found = found + 1
+			if transfer_into_box(item_id, guard_id, box_go, box_se) then
+				moved = moved + 1
+				if state.cargo_loot then
+					state.cargo_loot[item_id] = nil
+				end
+				forget(item_id)
+			end
+		end
+	end
+	local left = found - moved
+	cargo_trace("dump_guard_inventories found=%s moved=%s left=%s", found, moved, left)
+	return found, moved, left
+end
+
+local function guard_loot_remaining()
+	local n = 0
+	local guards = tracked_guard_ids()
+	for guard_id, _ in pairs(guards) do
+		n = n + #guard_loot_ids(guard_id)
+	end
+	return n
+end
+
+local function cargo_left()
+	local n = 0
+	for _, item_id in ipairs(cargo_ids()) do
+		if item_holder(item_id) == state.cargo_id then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+local function destroy_cargo()
+	local ids = {}
+	for _, item_id in ipairs(state.cargo_items) do
+		ids[#ids + 1] = item_id
+	end
+	local holder = state.cargo_id
+	for _, item_id in ipairs(ids) do
+		if holder and item_holder(item_id) == holder then
+			local se = alife_object(item_id)
+			if se then
+				pcall(function()
+					alife_release(se)
+				end)
+			end
+		end
+	end
+	release_cargo_box()
+end
+
+local function place_cargo(se)
+	if not (se and db and db.actor) then
+		return
+	end
+	se.position = cargo_pos()
+	se.m_level_vertex_id = db.actor:level_vertex_id()
+	se.m_game_vertex_id = db.actor:game_vertex_id()
+end
+
+local function cargo_game_object()
+	if not (db and db.actor and alife_create) then
+		return nil
+	end
+	local se = state.cargo_id and alife_object(state.cargo_id)
+	if not se then
+		local sec = CARGO_SECTION
+		if not section_defined(sec) then
+			sec = "inventory_box"
+		end
+		local pos = cargo_pos()
+		local lvid = db.actor:level_vertex_id()
+		local gvid = db.actor:game_vertex_id()
+		se = alife_create(sec, pos, lvid, gvid)
+		if not se and sec ~= "inventory_box" then
+			se = alife_create("inventory_box", cargo_pos(), lvid, gvid)
+		end
+		if not se then
+			return nil
+		end
+		state.cargo_id = se.id
+	else
+		place_cargo(se)
+	end
+	local go = level.object_by_id(se.id)
+	if not go then
+		pcall(function()
+			safe_switch_online(se)
+		end)
+		go = level.object_by_id(se.id)
+	end
+	if go then
+		cargo_parked = false
+		pcall(function()
+			if level.map_remove_object then
+				level.map_remove_object(go:id())
+			end
+		end)
+	end
+	return go
+end
+
+local function park_cargo()
+	if cargo_parked or not state.cargo_id then
+		return
+	end
+	local se = alife_object(state.cargo_id)
+	if not se then
+		return
+	end
+	pcall(function()
+		safe_switch_offline(se)
+	end)
+	cargo_parked = true
+end
+
+local function cargo_ui_open()
+	local gui = ui_inventory and ui_inventory.GUI
+	if not (gui and state.cargo_id) then
+		return false
+	end
+	local ok, shown = pcall(function()
+		return gui:IsShown()
+	end)
+	if not (ok and shown) then
+		return false
+	end
+	return gui.npc_id == state.cargo_id
+end
+
+local function open_cargo_ui()
+	local go = cargo_game_object()
+	if go and ui_inventory and ui_inventory.start then
+		ui_inventory.start("loot", go)
+		return true
+	end
+	if CreateTimeEvent then
+		CreateTimeEvent("hip_hangar", "cargo_open", 50, function()
+			local box = cargo_game_object()
+			if box and ui_inventory and ui_inventory.start then
+				ui_inventory.start("loot", box)
+			end
+			return true
+		end)
+	end
+	return false
+end
+
+local function open_cargo_for(npc)
+	if not (state.active and state.carry and npc and npc.id) then
+		return false
+	end
+	if not guard_alive(npc:id()) then
+		return false
+	end
+	if not our_guards()[npc:id()] then
+		return false
+	end
+	open_cargo_ui()
+	return true
+end
+
+local function hook_companion_inv()
+	if not (ui_companion_inv and ui_companion_inv.start) then
+		return
+	end
+	if ui_companion_inv.start == companion_wrapped then
+		return
+	end
+	local original = ui_companion_inv.start
+	companion_wrapped = function(npc, ...)
+		if open_cargo_for(npc) then
+			return
+		end
+		return original(npc, ...)
+	end
+	ui_companion_inv.start = companion_wrapped
+end
+
+local function release_squad(squad)
+	pcall(function()
+		if squad.remove_squad then
+			squad:remove_squad()
+		else
+			alife():release(squad, true)
+		end
+	end)
+end
+
+local function dismiss_guards()
+	local guards = our_guards()
+	local squads = {}
+	for mid, squad in pairs(guards) do
+		squads[squad.id] = squad
+		local go = level.object_by_id(mid)
+		if go then
+			pcall(function()
+				if go:has_info("npcx_is_companion") then
+					go:disable_info_portion("npcx_is_companion")
+				end
+			end)
+		end
+		if guard_alive(mid) then
+			pcall(function()
+				if squad.remove_npc then
+					squad:remove_npc(mid, true)
+				else
+					local se = alife_object(mid)
+					if se then
+						alife():release(se, true)
+					end
+				end
+			end)
+		end
+	end
+	for _, squad in pairs(squads) do
+		local left = 0
+		pcall(function()
+			if squad.squad_members then
+				for _ in squad:squad_members() do
+					left = left + 1
+				end
+			end
+		end)
+		if left == 0 then
+			release_squad(squad)
+		end
+	end
+end
+
+-- Forward decls: called from earlier locals / callbacks before definition.
+local rebalance_cargo
+local clear_temp_weapons
+
+-- Live exit with carry: keep squad + cargo, park the box, wait for Radar unload.
+local function defer_unload()
+	if busy or not state.active or not state.carry then
+		return
+	end
+	busy = true
+	-- Final cargo→dead split before parking; home unload only dumps what's left.
+	pcall(function()
+		rebalance_cargo(true)
+	end)
+	state.pending_unload = true
+	state.unload_attempts = 0
+	pcall(park_cargo)
+	cargo_trace("defer_unload pending=true cargo_id=%s squads=%s", tostring(state.cargo_id), tostring(#state.squad_ids))
+	busy = false
+end
+
+-- Death and live-without-carry still wipe on exit. Carry unload happens at home.
+local function finish_contract(kind)
+	if busy or not state.active then
+		return
+	end
+	busy = true
+	if kind == "death" then
+		printf("[hip_hangar] finish_contract death")
+		pcall(destroy_cargo)
+		pcall(dismiss_guards)
+		tip("hip_hangar_escort_lost")
+		clear_contract()
+		busy = false
+		return
+	end
+	printf("[hip_hangar] finish_contract live carry=false")
+	local lost = count_living_deposits()
+	pcall(dismiss_guards)
+	if lost > 0 then
+		tip("hip_hangar_left_raid")
+	end
+	clear_contract()
+	busy = false
+end
+
+local function try_unload_at_home()
+	if busy or not state.active or not state.pending_unload then
+		return
+	end
+	local name = current_level()
+	if name ~= HOME then
+		return
+	end
+	state.unload_attempts = (tonumber(state.unload_attempts) or 0) + 1
+	busy = true
+	-- Split leftover cargo onto dead guards before dumping into shelter loot.
+	pcall(function()
+		rebalance_cargo(true)
+	end)
+	local box_go, box_se = shelter_box_go()
+	local cargo_found, cargo_moved, cargo_left_n = 0, 0, 0
+	local guard_found, guard_moved, guard_left = 0, 0, 0
+	pcall(bring_cargo_online)
+	pcall(function()
+		cargo_found, cargo_moved, cargo_left_n = move_cargo(box_go, box_se)
+	end)
+	pcall(function()
+		guard_found, guard_moved, guard_left = dump_guard_inventories(box_go, box_se)
+	end)
+	-- Retry once if cargo/guards still hold loot before release/dismiss.
+	local cargo_kids = count_parent_kids(state.cargo_id)
+	if cargo_kids > 0 then
+		cargo_trace("unload retry cargo kids=%s", cargo_kids)
+		pcall(bring_cargo_online)
+		pcall(function()
+			cargo_found, cargo_moved, cargo_left_n = move_cargo(box_go, box_se)
+		end)
+		cargo_kids = count_parent_kids(state.cargo_id)
+	end
+	local loot_left = guard_loot_remaining()
+	if loot_left > 0 then
+		cargo_trace("unload retry guard loot=%s", loot_left)
+		pcall(function()
+			guard_found, guard_moved, guard_left = dump_guard_inventories(box_go, box_se)
+		end)
+		loot_left = guard_loot_remaining()
+	end
+	local box2_kids = count_parent_kids(box_se and box_se.id)
+	cargo_kids = count_parent_kids(state.cargo_id)
+	last_unload = {
+		cargo_found = cargo_found,
+		cargo_moved = cargo_moved,
+		cargo_left = cargo_left_n,
+		guard_found = guard_found,
+		guard_moved = guard_moved,
+		guard_left = guard_left,
+		box2_kids = box2_kids,
+		cargo_kids = cargo_kids,
+		lost = cargo_kids,
+		level = name,
+	}
+	cargo_trace(
+		"try_unload_at_home cargo=%s/%s left=%s guard=%s/%s left=%s box2_kids=%s cargo_kids=%s",
+		tostring(cargo_moved),
+		tostring(cargo_found),
+		tostring(cargo_left_n),
+		tostring(guard_moved),
+		tostring(guard_found),
+		tostring(guard_left),
+		tostring(box2_kids),
+		tostring(cargo_kids)
+	)
+	if cargo_kids > 0 or loot_left > 0 then
+		if state.unload_attempts >= MAX_UNLOAD_ATTEMPTS then
+			cargo_trace(
+				"unload gave up attempts=%s cargo_kids=%s loot_left=%s",
+				tostring(state.unload_attempts),
+				tostring(cargo_kids),
+				tostring(loot_left)
+			)
+			tip("hip_hangar_left_raid")
+			local released = false
+			pcall(function()
+				released = release_cargo_box()
+			end)
+			pcall(dismiss_guards)
+			if released then
+				clear_contract()
+			else
+				-- Keep tracking so a later load can still dump the orphaned box.
+				state.pending_unload = false
+				cargo_trace("unload gave up but cargo still has kids — keep cargo_id=%s", tostring(state.cargo_id))
+			end
+			busy = false
+			return
+		end
+		cargo_trace(
+			"unload incomplete attempt=%s/%s cargo_kids=%s loot_left=%s — keep pending_unload",
+			tostring(state.unload_attempts),
+			tostring(MAX_UNLOAD_ATTEMPTS),
+			tostring(cargo_kids),
+			tostring(loot_left)
+		)
+		busy = false
+		return
+	end
+	local released = false
+	pcall(function()
+		released = release_cargo_box()
+	end)
+	pcall(dismiss_guards)
+	-- left_raid only when cargo itself could not be emptied (dead guards ≠ loss).
+	if not released or cargo_kids > 0 then
+		tip("hip_hangar_left_raid")
+	end
+	if released then
+		clear_contract()
+	else
+		state.pending_unload = false
+	end
+	busy = false
+end
+
+-- Cargo tolerance is applied only to the automatic split after a guard dies.
+-- Player take/put limits (refuse_cargo/refuse_guard) stay strict.
+local CARGO_TOLERANCE = 2
+
+local function alive_carry_limit()
+	local alive = 0
+	for id, _ in pairs(tracked_guard_ids()) do
+		if guard_alive(id) then alive = alive + 1 end
+	end
+	return guard_weight_max() * alive
+end
+
+-- When guards die, the cargo box keeps its old (two-person) capacity. Move the
+-- excess into DEAD guards only, never into the surviving one. With nobody left
+-- alive, move everything. ±2 kg is tolerated by this split, not by the player.
+-- force=true: run again on level-change / home unload even if already marked done.
+-- Uses member_ids so dead NPCs removed from squad_members are still found.
+rebalance_cargo = function(force)
+	if busy or not state.active or not state.carry or not state.cargo_id then
+		return
+	end
+	if state.cargo_split_done and not force then
+		return
+	end
+	local alive, dead = {}, {}
+	local tracked = tracked_guard_ids()
+	local n_tracked = 0
+	for id, _ in pairs(tracked) do
+		n_tracked = n_tracked + 1
+		if guard_alive(id) then
+			alive[#alive + 1] = id
+		else
+			-- Only count as dead if the SE/GO still exists (corpse can hold loot).
+			if level.object_by_id(id) or alife_object(id) then
+				dead[#dead + 1] = id
+			end
+		end
+	end
+	if n_tracked == 0 then
+		cargo_trace("rebalance skip: guards empty")
+		return
+	end
+	if #dead == 0 then
+		return
+	end
+
+	local limit = alive_carry_limit()
+	local weight = cargo_weight()
+	if #alive > 0 and weight <= limit + CARGO_TOLERANCE then
+		state.cargo_split_done = true
+		cargo_trace("rebalance skip under limit alive=%s dead=%s weight=%s limit=%s",
+			tostring(#alive), tostring(#dead), tostring(weight), tostring(limit))
+		return
+	end
+
+	local target_weight = (#alive > 0) and (limit + CARGO_TOLERANCE) or -1
+	local moved, idx = 0, 1
+	for _, item_id in ipairs(cargo_ids()) do
+		if target_weight >= 0 and cargo_weight() <= target_weight then
+			break
+		end
+		if #dead > 0 and move_cargo_to_guard(item_id, dead[idx]) then
+			moved = moved + 1
+			idx = idx % #dead + 1
+		end
+	end
+
+	local left_weight = cargo_weight()
+	if #alive == 0 or left_weight <= limit + CARGO_TOLERANCE then
+		state.cargo_split_done = true
+	end
+	cargo_trace("rebalance alive=%s dead=%s limit=%s tol=%s weight %s -> %s moved=%s force=%s",
+		tostring(#alive), tostring(#dead), tostring(limit), tostring(CARGO_TOLERANCE),
+		tostring(weight), tostring(left_weight), tostring(moved),
+		tostring(force and true or false))
+end
+
+local function called_from_actor_death()
+	if not (debug and debug.traceback) then
+		return false
+	end
+	local ok, stack = pcall(debug.traceback, "", 2)
+	if not ok or type(stack) ~= "string" then
+		return false
+	end
+	return string.find(stack, "actor_on_before_death", 1, true) ~= nil
+end
+
+function on_before_level_changing()
+	if not state.active then
+		return
+	end
+	local name = current_level()
+	if not name or name == HOME then
+		return
+	end
+	-- Temporary SMG lasts only until leaving the raid level.
+	pcall(clear_temp_weapons)
+	if called_from_actor_death() then
+		finish_contract("death")
+		return
+	end
+	if state.carry then
+		defer_unload()
+		return
+	end
+	finish_contract("live")
+end
+
+function actor_on_before_death()
+	finish_contract("death")
+end
+
+local function capture_gear(npc)
+	if not (npc and npc.id) then
+		return
+	end
+	local id = npc:id()
+	local row = state.gear[id]
+	if not row then
+		row = { guns = {}, gun = nil, outfit = nil, seen_guns = false, kit = {}, kit_seen = false }
+		state.gear[id] = row
+	end
+	if not row.guns then
+		row.guns = {}
+	end
+	if not row.kit then
+		row.kit = {}
+	end
+	if not row.kit_seen then
+		pcall(function()
+			if npc.iterate_inventory then
+				npc:iterate_inventory(function(owner, obj)
+					if obj and obj.id then
+						row.kit[obj:id()] = true
+					end
+				end)
+			end
+		end)
+		for slot = 1, 16 do
+			local itm
+			pcall(function()
+				itm = npc:item_in_slot(slot)
+			end)
+			if itm and itm.id then
+				row.kit[itm:id()] = true
+			end
+		end
+		row.kit_seen = true
+	end
+	if not row.seen_guns then
+		local active
+		pcall(function()
+			active = npc:active_item()
+		end)
+		if active and IsWeapon(active) then
+			row.gun = active:id()
+			row.guns[row.gun] = true
+		end
+		pcall(function()
+			if npc.iterate_inventory then
+				npc:iterate_inventory(function(owner, obj)
+					if obj and IsWeapon(obj) then
+						row.guns[obj:id()] = true
+					end
+				end)
+			end
+		end)
+		for _, slot in ipairs({ 3, 2 }) do
+			local wpn
+			pcall(function()
+				wpn = npc:item_in_slot(slot)
+			end)
+			if wpn and IsWeapon(wpn) then
+				row.guns[wpn:id()] = true
+				if not row.gun then
+					row.gun = wpn:id()
+				end
+			end
+		end
+		if row.gun then
+			row.seen_guns = true
+		end
+	end
+	if not row.outfit then
+		local outfit
+		pcall(function()
+			outfit = npc:item_in_slot(7)
+		end)
+		if outfit then
+			row.outfit = outfit:id()
+		end
+	end
+end
+
+local function enforce_outfit(npc, row)
+	if not (row and row.outfit) then
+		return
+	end
+	local worn
+	pcall(function()
+		worn = npc:item_in_slot(7)
+	end)
+	if worn and worn:id() == row.outfit then
+		return
+	end
+	if worn then
+		pcall(function()
+			npc:move_to_ruck(worn)
+		end)
+	end
+	local piece = level.object_by_id(row.outfit)
+	if not piece then
+		return
+	end
+	local parent = piece.parent and piece:parent() or nil
+	if not (parent and parent.id and parent:id() == npc:id()) then
+		return
+	end
+	pcall(function()
+		npc:move_to_slot(piece, 7)
+	end)
+end
+
+local function enforce_guns(npc, row)
+	if not (row and row.seen_guns and row.guns) then
+		return
+	end
+	for _, slot in ipairs({ 2, 3 }) do
+		local wpn
+		pcall(function()
+			wpn = npc:item_in_slot(slot)
+		end)
+		if wpn and IsWeapon(wpn) and not row.guns[wpn:id()] then
+			pcall(function()
+				npc:move_to_ruck(wpn)
+			end)
+		end
+	end
+end
+
+local function maintain_gear()
+	if not (state.active and state.spawned) then
+		return
+	end
+	local guards = our_guards()
+	for id, _ in pairs(guards) do
+		if guard_alive(id) then
+			local npc = level.object_by_id(id)
+			if npc then
+				capture_gear(npc)
+				local row = state.gear[id]
+				if row then
+					enforce_outfit(npc, row)
+					enforce_guns(npc, row)
+				end
+			end
+		end
+	end
+end
+
+function npc_on_choose_weapon(npc, cur_wpn, flags)
+	if not (state.active and npc and flags and npc.id) then
+		return
+	end
+	local id = npc:id()
+	if not our_guards()[id] then
+		return
+	end
+	capture_gear(npc)
+	local row = state.gear[id]
+	if not (row and row.gun) then
+		return
+	end
+	-- Stale gun ids (stripped pistols etc.) spam "_g: does not point to a valid gun".
+	local gun_id = row.gun
+	local se = alife_object(gun_id)
+	if not (se and se.parent_id == id) then
+		row.gun = nil
+		if row.guns then
+			row.guns[gun_id] = nil
+		end
+		-- Prefer a weapon that is actually on this NPC.
+		local fresh = nil
+		pcall(function()
+			local active = npc:active_item()
+			if active and IsWeapon and IsWeapon(active) then
+				fresh = active:id()
+			end
+		end)
+		if not fresh and npc.iterate_inventory then
+			pcall(function()
+				npc:iterate_inventory(function(owner, obj)
+					if not fresh and obj and IsWeapon and IsWeapon(obj) then
+						fresh = obj:id()
+					end
+				end)
+			end)
+		end
+		if fresh then
+			row.gun = fresh
+			row.guns = row.guns or {}
+			row.guns[fresh] = true
+			row.seen_guns = true
+			flags.gun_id = fresh
+		end
+		return
+	end
+	flags.gun_id = gun_id
+end
+
+local function section_name_of(obj)
+	if not (obj and obj.section_name) then
+		return ""
+	end
+	local ok, name = pcall(function()
+		return obj:section_name()
+	end)
+	if ok and type(name) == "string" then
+		return name
+	end
+	return ""
+end
+
+local function is_guide_or_evac(sec)
+	return string.sub(sec, 1, 11) == "raid_guide_" or string.sub(sec, 1, 10) == "raid_evac_"
+end
+
+local function note_escort(npc)
+	if not (npc and npc.id) then
+		return
+	end
+	local id = npc:id()
+	if our_guards()[id] then
+		return
+	end
+	local squad = get_object_squad and get_object_squad(npc) or nil
+	local sec = section_name_of(squad)
+	if not is_guide_or_evac(sec) then
+		return
+	end
+	local task_id = nil
+	local tasks = raid_tasks_main and raid_tasks_main.raid_active_tasks
+	if type(tasks) == "table" then
+		for tid, row in pairs(tasks) do
+			if type(row) == "table" then
+				local squad_id = squad and squad.id
+				if row.evac_id == id or row.guide_squad_id == squad_id or row.evac_squad_id == squad_id then
+					task_id = tostring(tid)
+					break
+				end
+			end
+		end
+	end
+	if not task_id then
+		printf("! [hip_hangar] escort companion %s has no raid task", tostring(id))
+		return
+	end
+	escort[task_id] = id
+	printf("[hip_hangar] escort commander %s task %s", tostring(id), task_id)
+end
+
+local function dismiss_escort(id)
+	if not id or our_guards()[id] then
+		return
+	end
+	local go = level.object_by_id(id)
+	if go then
+		pcall(function()
+			if axr_companions and axr_companions.remove_from_actor_squad then
+				axr_companions.remove_from_actor_squad(go)
+			end
+		end)
+		pcall(function()
+			if go:has_info("npcx_is_companion") then
+				go:disable_info_portion("npcx_is_companion")
+			end
+		end)
+	end
+	local se = alife_object(id)
+	if se then
+		pcall(function()
+			alife_release(se)
+		end)
+	end
+end
+
+local function hook_become()
+	if not (dialogs_axr_companion and dialogs_axr_companion.become_actor_companion) then
+		return
+	end
+	if dialogs_axr_companion.become_actor_companion == become_wrapped then
+		return
+	end
+	local original = dialogs_axr_companion.become_actor_companion
+	become_wrapped = function(actor, npc, ...)
+		pcall(note_escort, npc)
+		return original(actor, npc, ...)
+	end
+	dialogs_axr_companion.become_actor_companion = become_wrapped
+end
+
+local function hook_end_task()
+	if not (raid_tasks_main and raid_tasks_main.end_raid_task) then
+		return
+	end
+	if raid_tasks_main.end_raid_task == end_wrapped then
+		return
+	end
+	local original = raid_tasks_main.end_raid_task
+	end_wrapped = function(task_id, mode, reward)
+		local key = tostring(task_id)
+		local tracked = escort[key]
+		local result = original(task_id, mode, reward)
+		if tracked then
+			if mode == "fail" or mode == "cancel" or mode == "complete" then
+				pcall(dismiss_escort, tracked)
+			end
+			escort[key] = nil
+		end
+		return result
+	end
+	raid_tasks_main.end_raid_task = end_wrapped
+end
+
+-- Tier 0: keep the pistol, add a temporary SMG for the raid. SMG is NOT added
+-- to gear.guns/kit so enforce_guns won't keep it; cleared on level change.
+local TEMP_SMG = "wpn_mp5"
+local TEMP_AMMO = "ammo_9x19_fmj"
+
+clear_temp_weapons = function()
+	if not state.temp_weapons then
+		state.temp_weapons = {}
+		return
+	end
+	for guard_id, ids in pairs(state.temp_weapons) do
+		if type(ids) == "table" then
+			for _, item_id in ipairs(ids) do
+				local se = alife_object(item_id)
+				if se then
+					pcall(function()
+						alife_release(se)
+					end)
+				end
+			end
+		end
+		-- Drop from gear snapshots if they ever leaked in.
+		local row = state.gear[guard_id]
+		if row then
+			if type(ids) == "table" then
+				for _, item_id in ipairs(ids) do
+					if row.kit then row.kit[item_id] = nil end
+					if row.guns then row.guns[item_id] = nil end
+					if row.gun == item_id then row.gun = nil end
+				end
+			end
+		end
+	end
+	state.temp_weapons = {}
+end
+
+local function give_temp_smg(npc)
+	if not (npc and npc.id and alife_create_item) then
+		return
+	end
+	local gid = npc:id()
+	if state.temp_weapons and state.temp_weapons[gid] then
+		return
+	end
+	local ids = {}
+	local smg
+	pcall(function()
+		smg = alife_create_item(TEMP_SMG, npc)
+	end)
+	if smg and smg.id then
+		ids[#ids + 1] = smg.id
+	end
+	local ammo
+	pcall(function()
+		ammo = alife_create_item(TEMP_AMMO, npc)
+	end)
+	if ammo and ammo.id then
+		ids[#ids + 1] = ammo.id
+	end
+	if not state.temp_weapons then
+		state.temp_weapons = {}
+	end
+	state.temp_weapons[gid] = ids
+	cargo_trace("temp_smg guard=%s smg=%s ammo=%s",
+		tostring(gid), tostring(ids[1]), tostring(ids[2]))
+end
+
+local function befriend(obj_id)
+	local npc = level.object_by_id(obj_id)
+	if not npc then
+		return false
+	end
+	track_member(obj_id)
+	-- Snapshot starting kit first (includes pistol). Temp SMG is added after
+	-- so it stays out of gear.guns / kit and can be stripped on level change.
+	capture_gear(npc)
+	if (tonumber(state.rank) or 0) == 0 then
+		give_temp_smg(npc)
+	end
+	pcall(function()
+		npc:set_relation(game_object.friend, db.actor)
+	end)
+	pcall(function()
+		if dialogs_axr_companion and dialogs_axr_companion.become_actor_companion then
+			dialogs_axr_companion.become_actor_companion(db.actor, npc)
+		elseif not npc:has_info("npcx_is_companion") then
+			npc:give_info_portion("npcx_is_companion")
+		end
+	end)
+	return true
+end
+
+local function spawn_squad(section)
+	local pos = db.actor:position()
+	local lvid = db.actor:level_vertex_id()
+	local gvid = db.actor:game_vertex_id()
+	local squad = alife_create(section, pos, lvid, gvid)
+	if not squad then
+		return nil
+	end
+	local created = pcall(function()
+		squad:create_npc(nil, pos, lvid, gvid)
+	end)
+	if not created then
+		release_squad(squad)
+		return nil
+	end
+	local se_obj
+	if squad.squad_members and squad.commander_id then
+		for m in squad:squad_members() do
+			if m.id == squad:commander_id() then
+				se_obj = alife_object(m.id)
+			end
+		end
+	end
+	if se_obj and SIMBOARD and SIMBOARD.setup_squad_and_group then
+		pcall(function()
+			SIMBOARD:setup_squad_and_group(se_obj)
+		end)
+	end
+	if se_obj then
+		local oid = se_obj.id
+		if not befriend(oid) and CreateTimeEvent then
+			CreateTimeEvent("hip_guard_e_" .. oid, "hip_guard_a_" .. oid, 10, function(obj_id)
+				befriend(obj_id)
+				return true
+			end, oid)
+		end
+	end
+	return squad
+end
+
+local function try_spawn_guards()
+	if not state.active or state.spawned then
+		return
+	end
+	if not (db and db.actor and alife_create) then
+		return
+	end
+	local name = current_level()
+	if not name or name == HOME then
+		return
+	end
+	local section = SQUAD[state.rank]
+	local count = state.count
+	if not section or (count ~= 1 and count ~= 2) then
+		return
+	end
+	if not section_defined(section) then
+		return
+	end
+	local ids = {}
+	for _ = 1, count do
+		local squad = spawn_squad(section)
+		if not squad then
+			for _, sid in ipairs(ids) do
+				local made = alife_object(sid)
+				if made then
+					release_squad(made)
+				end
+			end
+			return
+		end
+		ids[#ids + 1] = squad.id
+	end
+	state.squad_ids = ids
+	state.spawned = true
+	if state.carry then
+		pcall(cargo_game_object)
+	end
+	printf("[hip_hangar] hired squad %s x%s", section, count)
+end
+
+function actor_on_first_update()
+	if state.active then
+		ensure_contact_infoport()
+	end
+	try_unload_at_home()
+	try_spawn_guards()
+	if state.active and state.carry then
+		pcall(cargo_game_object)
+	end
+end
+
+function actor_on_update()
+	hook_exchange()
+	hook_weight()
+	hook_companion_inv()
+	hook_become()
+	hook_end_task()
+	if cargo_ui_open() then
+		cargo_seen_open = true
+	elseif cargo_seen_open then
+		if not (state.active and state.carry) then
+			pcall(park_cargo)
+		end
+		cargo_seen_open = false
+	elseif state.active and state.carry and state.cargo_id and cargo_parked then
+		pcall(bring_cargo_online)
+	end
+	local now = time_global()
+	local due = tick <= now
+	if due then
+		tick = now + 1000
+		-- Keep member_ids filled while squad is still intact (legacy / mid-load).
+		if state.active then
+			for id, _ in pairs(our_guards()) do
+				track_member(id)
+			end
+		end
+		-- Split onto dead guards first; home unload must see that loot.
+		-- Force when any tracked member is dead and cargo still has kids.
+		local force_split = false
+		if state.active and state.carry and state.cargo_id then
+			for id, _ in pairs(tracked_guard_ids()) do
+				if not guard_alive(id) and (level.object_by_id(id) or alife_object(id)) then
+					if count_parent_kids(state.cargo_id) > 0 then
+						force_split = true
+					end
+					break
+				end
+			end
+		end
+		rebalance_cargo(force_split)
+		try_unload_at_home()
+		maintain_gear()
+	end
+	if due and state.active and not state.spawned then
+		try_spawn_guards()
+	end
+end
+
+local function quote(count, rank, carry, boosts)
+	local unit = unit_price(rank)
+	if not unit then
+		return 999999999
+	end
+	local row = boosts or pending.boosts or empty_boosts
+	local cost = unit * count
+	if carry then
+		cost = cost + carry_fee(rank)
+	end
+	return cost + addon_cost(rank, row)
+end
+
+local function commit(count, rank, carry, boosts)
+	if state.active or busy then
+		return
+	end
+	if not has_contact() then
+		return
+	end
+	if not guard_rank_allowed(rank) or not unit_price(rank) then
+		return
+	end
+	if count ~= 1 and count ~= 2 then
+		return
+	end
+	local boosts_row = copy_boosts(boosts or pending.boosts)
+	local cost = quote(count, rank, carry, boosts_row)
+	if actor_money() < cost then
+		return
+	end
+	db.actor:give_money(-cost)
+	state.active = true
+	state.count = count
+	state.rank = rank
+	state.carry = carry and true or false
+	state.boosts = boosts_row
+	state.spawned = false
+	state.pending_unload = false
+	state.unload_attempts = 0
+	state.squad_ids = {}
+	state.member_ids = {}
+	state.temp_weapons = {}
+	state.deposits = {}
+	state.gear = {}
+	state.cargo_id = nil
+	state.cargo_items = {}
+	state.cargo_loot = {}
+	state.cargo_split_done = false
+	state.dealt = true
+	ensure_contact_infoport()
+	printf("[hip_hangar] contract count=%s rank=%s carry=%s cost=%s", count, rank, tostring(state.carry), cost)
+end
+
+local function mcm_debug_enabled()
+	if hip_hangar_mcm and hip_hangar_mcm.get then
+		return hip_hangar_mcm.get("debug") and true or false
+	end
+	if not (ui_mcm and ui_mcm.get) then
+		return false
+	end
+	local ok, v = pcall(ui_mcm.get, "hip/hire/debug")
+	return ok and v and true or false
+end
+
+-- Rank thresholds from GRA game_relations.ltx, used only as a fallback for
+-- the debug rank grant when raid_utils is unavailable.
+local DEBUG_RANK_FLOOR = {
+	novice = 0, trainee = 75, experienced = 315, professional = 775,
+	veteran = 1500, expert = 2500, master = 3800, legend = 5600,
+}
+
+local function rank_points(name)
+	local key = tostring(name or "novice")
+	local floor = DEBUG_RANK_FLOOR[key] or 0
+	if raid_utils and raid_utils.get_val_by_rank then
+		local ok, v = pcall(raid_utils.get_val_by_rank, key, false)
+		if ok and type(v) == "number" then
+			return math.ceil(v + 1)
+		end
+	end
+	if raid_utils and raid_utils.get_rank_val_ar then
+		local ok, ar = pcall(raid_utils.get_rank_val_ar)
+		if ok and type(ar) == "table" then
+			for i = 1, #ar do
+				local row = ar[i]
+				if type(row) == "table" and row[1] == key and type(row[2]) == "number" then
+					return math.ceil(row[2] + 1)
+				end
+			end
+		end
+	end
+	return floor + 1
+end
+
+local debug_last_mode = false
+
+local function mcm_debug_mode()
+	if hip_hangar_mcm and hip_hangar_mcm.get then
+		local m = hip_hangar_mcm.get("debug_mode")
+		if type(m) == "string" and m ~= "" then
+			return m
+		end
+	end
+	if ui_mcm and ui_mcm.get then
+		local ok, m = pcall(ui_mcm.get, "hip/hire/debug_mode")
+		if ok and type(m) == "string" and m ~= "" then
+			return m
+		end
+	end
+	return "trainee_rank"
+end
+
+function debug_menu()
+	if not mcm_debug_enabled() then
+		return false
+	end
+	if not (db and db.actor) then
+		return false
+	end
+	if db.actor.alive then
+		local ok, alive = pcall(function()
+			return db.actor:alive()
+		end)
+		if ok and not alive then
+			return false
+		end
+	end
+	return true
+end
+
+local DEBUG_RANK_BY_MODE = {
+	trainee_rank = "trainee",
+	experienced_rank = "experienced",
+	professional_rank = "professional",
+	veteran_rank = "veteran",
+	legend_rank = "legend",
+}
+
+local DEBUG_OFFER_ID = {
+	trainee_rank = "hip_hangar_debug_offer_rank",
+	experienced_rank = "hip_hangar_debug_offer_exp",
+	professional_rank = "hip_hangar_debug_offer_pro",
+	veteran_rank = "hip_hangar_debug_offer_vet",
+	legend_rank = "hip_hangar_debug_offer_leg",
+	open_access = "hip_hangar_debug_offer_access",
+}
+
+local DEBUG_DONE_ID = {
+	trainee_rank = "hip_hangar_debug_rank_done",
+	experienced_rank = "hip_hangar_debug_exp_done",
+	professional_rank = "hip_hangar_debug_pro_done",
+	veteran_rank = "hip_hangar_debug_vet_done",
+	legend_rank = "hip_hangar_debug_leg_done",
+	open_access = "hip_hangar_debug_access_done",
+}
+
+local function debug_grant_rank(name)
+	if not (db and db.actor and db.actor.set_character_rank) then
+		return
+	end
+	local target = rank_points(name)
+	pcall(function()
+		db.actor:set_character_rank(target)
+	end)
+	printf("[hip_hangar] debug_grant_rank %s -> %s", tostring(name), tostring(target))
+end
+
+local function debug_grant_access()
+	ensure_contact_infoport()
+	printf("[hip_hangar] debug_grant_access")
+end
+
+function debug_offer_text()
+	local id = DEBUG_OFFER_ID[mcm_debug_mode()] or "hip_hangar_debug_offer_rank"
+	return game.translate_string(id)
+end
+
+-- Single dialog action: the MCM mode decides which debug perk is applied.
+function debug_apply()
+	if not debug_menu() then
+		return
+	end
+	local mode = mcm_debug_mode()
+	debug_last_mode = mode
+	if mode == "open_access" then
+		debug_grant_access()
+	else
+		debug_grant_rank(DEBUG_RANK_BY_MODE[mode] or "trainee")
+	end
+end
+
+function debug_done_text()
+	local id = DEBUG_DONE_ID[debug_last_mode] or "hip_hangar_debug_rank_done"
+	return game.translate_string(id)
+end
+
+function can_establish_contact()
+	if has_contact() then
+		return false
+	end
+	if player_rank_idx() < 2 then
+		return false
+	end
+	return actor_money() >= CONTACT_FEE
+end
+
+function grant_contact()
+	if not can_establish_contact() then
+		return
+	end
+	db.actor:give_money(-CONTACT_FEE)
+	ensure_contact_infoport()
+end
+
+function can_hire()
+	return has_contact() and not state.active
+end
+
+function can_one()
+	return can_hire() and guard_rank_allowed(0) and actor_money() >= quote(1, 0, false, empty_boosts)
+end
+
+function can_two()
+	return can_hire() and guard_rank_allowed(0) and actor_money() >= quote(2, 0, false, empty_boosts)
+end
+
+local function can_rank(rank, count, with_carry)
+	if state.active or not has_contact() then
+		return false
+	end
+	if not guard_rank_allowed(rank) or not unit_price(rank) then
+		return false
+	end
+	return actor_money() >= quote(count, rank, with_carry and true or false, empty_boosts)
+end
+
+function can_one_0() return can_rank(0, 1, false) end
+function can_one_1() return can_rank(1, 1, false) end
+function can_one_2() return can_rank(2, 1, false) end
+function can_one_3() return can_rank(3, 1, false) end
+function can_one_4() return can_rank(4, 1, false) end
+function can_two_0() return can_rank(0, 2, false) end
+function can_two_1() return can_rank(1, 2, false) end
+function can_two_2() return can_rank(2, 2, false) end
+function can_two_3() return can_rank(3, 2, false) end
+function can_two_4() return can_rank(4, 2, false) end
+
+local function can_rank_carry(rank, count)
+	if state.active or not has_contact() then
+		return false
+	end
+	if not guard_rank_allowed(rank) or not unit_price(rank) then
+		return false
+	end
+	return actor_money() >= quote(count, rank, true, empty_boosts)
+end
+
+function can_carry_one_0() return can_rank_carry(0, 1) end
+function can_carry_one_1() return can_rank_carry(1, 1) end
+function can_carry_one_2() return can_rank_carry(2, 1) end
+function can_carry_one_3() return can_rank_carry(3, 1) end
+function can_carry_one_4() return can_rank_carry(4, 1) end
+function can_carry_two_0() return can_rank_carry(0, 2) end
+function can_carry_two_1() return can_rank_carry(1, 2) end
+function can_carry_two_2() return can_rank_carry(2, 2) end
+function can_carry_two_3() return can_rank_carry(3, 2) end
+function can_carry_two_4() return can_rank_carry(4, 2) end
+
+function can_buy_boost_plate()
+	return player_rank_idx() >= 3
+end
+
+function can_buy_boost_regen()
+	return player_rank_idx() >= 4
+end
+
+function can_buy_boost_ammo()
+	return player_rank_idx() >= 5
+end
+
+function can_offer_boosts()
+	return can_buy_boost_plate() or can_buy_boost_regen() or can_buy_boost_ammo()
+end
+
+function skip_boost_menu()
+	return not can_offer_boosts()
+end
+
+function skip_boost_plate()
+	return not can_buy_boost_plate()
+end
+
+function skip_boost_med()
+	return not can_buy_boost_regen()
+end
+
+function skip_boost_ammo()
+	return not can_buy_boost_ammo()
+end
+
+function can_take_ammo()
+	return skip_boost_plate() and skip_boost_med() and can_buy_boost_ammo()
+end
+
+function skip_boost_med_and_ammo()
+	return skip_boost_med() and skip_boost_ammo()
+end
+
+function boost_router_text()
+	return " "
+end
+
+function can_afford_addons()
+	if not pending.rank or not unit_price(pending.rank) then
+		return false
+	end
+	local cost = quote(pending.count or 1, pending.rank, pending.carry, pending.boosts)
+	return actor_money() >= cost
+end
+
+function rank_option_text(g, count)
+	local unit = unit_price(g)
+	if not unit then
+		return game.translate_string("hip_hangar_rank_blocked")
+	end
+	local total = unit * count
+	local rank_name = game.translate_string(RANK_TEXT[g] or RANK_TEXT[0])
+	return rank_name .. ", " .. price_wrap(total)
+end
+
+function one_rank_0_text() return rank_option_text(0, 1) end
+function one_rank_1_text() return rank_option_text(1, 1) end
+function one_rank_2_text() return rank_option_text(2, 1) end
+function one_rank_3_text() return rank_option_text(3, 1) end
+function one_rank_4_text() return rank_option_text(4, 1) end
+function two_rank_0_text() return rank_option_text(0, 2) end
+function two_rank_1_text() return rank_option_text(1, 2) end
+function two_rank_2_text() return rank_option_text(2, 2) end
+function two_rank_3_text() return rank_option_text(3, 2) end
+function two_rank_4_text() return rank_option_text(4, 2) end
+
+function carry_prompt_text()
+	local g = pending.rank or 0
+	local fee = carry_fee(g)
+	local head = game.translate_string("hip_hangar_carry_prompt_head")
+	return head .. " " .. price_wrap(fee):gsub("%s+$", "") .. "."
+end
+
+function carry_option_text()
+	local g = pending.rank or 0
+	return game.translate_string("hip_hangar_carry_yes") .. " - " .. price_wrap(carry_fee(g))
+end
+
+local function boost_wrap(text)
+	return text
+end
+
+-- Sequential purchase dialog: NPC asks, player answers, next perk starts.
+function boost_plate_intro_text()
+	if not can_buy_boost_plate() then
+		return " "
+	end
+	local lines = { game.translate_string("hip_hangar_boost_intro_plate_head") }
+	for lv = 1, 4 do
+		local info = PLATE_LEVEL_INFO[lv]
+		local label = game.translate_string("hip_hangar_boost_plate_" .. tostring(lv))
+		lines[#lines + 1] = fmt(game.translate_string("hip_hangar_boost_plate_line"),
+			label, lv, info.absorb, info.cap, price_wrap(PLATE_PRICE[lv]))
+	end
+	lines[#lines + 1] = game.translate_string("hip_hangar_boost_plate_no")
+	lines[#lines + 1] = game.translate_string("hip_hangar_boost_plate_note")
+	return boost_wrap(table.concat(lines, "\\n"))
+end
+
+function boost_med_intro_text()
+	local head = game.translate_string("hip_hangar_boost_intro_med_head")
+	local line = fmt(game.translate_string("hip_hangar_boost_med_line"),
+		2, 3, hp_mult_for(pending.rank or 0), price_wrap(REGEN_PRICE))
+	return boost_wrap(head .. "\\n" .. line)
+end
+
+function boost_ammo_intro_text()
+	local head = game.translate_string("hip_hangar_boost_intro_ammo_head")
+	local line = fmt(game.translate_string("hip_hangar_boost_ammo_line"),
+		price_wrap(AMMO_PRICE))
+	return boost_wrap(head .. "\\n" .. line)
+end
+
+-- Strict NPC/actor alternation: this single NPC phrase shows whichever perk
+-- step is available next; all of its children are player answers.
+function boost_next_intro_text()
+	if can_buy_boost_regen() then
+		return boost_med_intro_text()
+	end
+	if can_buy_boost_ammo() then
+		return boost_ammo_intro_text()
+	end
+	return " "
+end
+
+-- Kept for old callers; the dialog now uses the three intros above.
+function boost_prompt_text()
+	return boost_wrap(game.translate_string("hip_hangar_boost_prompt"))
+end
+
+local function stage(count, rank, carry)
+	pending.count = count
+	pending.rank = rank
+	pending.carry = carry and true or false
+	pending.boosts = copy_boosts(empty_boosts)
+	state.dealt = false
+end
+
+function clear_pending()
+	pending.count = nil
+	pending.rank = nil
+	pending.carry = false
+	pending.boosts = copy_boosts(empty_boosts)
+end
+
+function stage_boost_plate_1() pending.boosts.plate = true; pending.boosts.plate_level = 1 end
+function stage_boost_plate_2() pending.boosts.plate = true; pending.boosts.plate_level = 2 end
+function stage_boost_plate_3() pending.boosts.plate = true; pending.boosts.plate_level = 3 end
+function stage_boost_plate_4() pending.boosts.plate = true; pending.boosts.plate_level = 4 end
+function stage_boost_plate_yes() stage_boost_plate_1() end
+function stage_boost_plate_no() pending.boosts.plate = false; pending.boosts.plate_level = 0 end
+function stage_boost_regen_yes() pending.boosts.regen = true end
+function stage_boost_regen_no() pending.boosts.regen = false end
+function stage_boost_ammo_yes() pending.boosts.ammo = true end
+function stage_boost_ammo_no() pending.boosts.ammo = false end
+
+function can_confirm()
+	if state.active or not pending.count or not unit_price(pending.rank) then
+		return false
+	end
+	if not has_contact() or not guard_rank_allowed(pending.rank) then
+		return false
+	end
+	if pending.count ~= 1 and pending.count ~= 2 then
+		return false
+	end
+	return actor_money() >= quote(pending.count, pending.rank, pending.carry, pending.boosts)
+end
+
+function confirm_hire()
+	if not pending.count then
+		return
+	end
+	commit(pending.count, pending.rank, pending.carry, pending.boosts)
+	clear_pending()
+end
+
+local function addon_summary_lines(rank, boosts)
+	local lines = {}
+	if boosts.plate then
+		local lv = math.floor(tonumber(boosts.plate_level) or 0)
+		local label = game.translate_string("hip_hangar_boost_plate_" .. tostring(lv))
+		lines[#lines + 1] = game.translate_string("hip_hangar_summary_plate") ..
+			" (" .. label .. "): " .. price_wrap(PLATE_PRICE[lv] or 0)
+	end
+	if boosts.regen then
+		lines[#lines + 1] = game.translate_string("hip_hangar_summary_regen") .. ": " .. price_wrap(REGEN_PRICE)
+	end
+	if boosts.ammo then
+		lines[#lines + 1] = game.translate_string("hip_hangar_summary_ammo") .. ": " .. price_wrap(AMMO_PRICE)
+	end
+	return lines
+end
+
+function summary_text()
+	local count = pending.count or 1
+	local rank = pending.rank or 0
+	local carry = pending.carry and true or false
+	local unit = unit_price(rank) or 0
+	local price = unit * count
+	local total = quote(count, rank, carry, pending.boosts)
+	local who_id = (count == 2) and "hip_hangar_summary_two" or "hip_hangar_summary_one"
+	local who = game.translate_string(who_id)
+	local rank_name = game.translate_string(RANK_TEXT[rank] or RANK_TEXT[0])
+	local carry_line
+	if carry then
+		carry_line = game.translate_string("hip_hangar_summary_carry") .. ": " .. price_wrap(carry_fee(rank))
+	else
+		carry_line = game.translate_string("hip_hangar_summary_nocarry")
+	end
+	local lines = {
+		game.translate_string("hip_hangar_summary_head"),
+		who .. ", " .. rank_name .. ": " .. price_wrap(price),
+		carry_line,
+	}
+	for _, line in ipairs(addon_summary_lines(rank, pending.boosts)) do
+		lines[#lines + 1] = line
+	end
+	lines[#lines + 1] = game.translate_string("hip_hangar_summary_total") .. ": " .. price_wrap(total)
+	lines[#lines + 1] = game.translate_string("hip_hangar_summary_ask")
+	return table.concat(lines, "\\n")
+end
+
+function deal_text()
+	if not state.dealt then
+		return " "
+	end
+	local id = state.carry and "hip_hangar_deal_carry" or "hip_hangar_deal_plain"
+	return game.translate_string(id)
+end
+
+function has_deal()
+	return state.active or state.dealt
+end
+
+function status_text()
+	if not has_deal() then
+		return " "
+	end
+	local count = state.count or 1
+	local rank = state.rank or 0
+	local carry = state.carry and true or false
+	local who_id = (count == 2) and "hip_hangar_summary_two" or "hip_hangar_summary_one"
+	local who = game.translate_string(who_id)
+	local rank_name = game.translate_string(RANK_TEXT[rank] or RANK_TEXT[0])
+	local paid = quote(count, rank, carry, state.boosts)
+	local carry_line
+	if carry then
+		carry_line = game.translate_string("hip_hangar_summary_carry")
+	else
+		carry_line = game.translate_string("hip_hangar_summary_nocarry")
+	end
+	local lines = {
+		game.translate_string("hip_hangar_status_head"),
+		who .. ", " .. rank_name,
+		carry_line,
+	}
+	for _, line in ipairs(addon_summary_lines(rank, state.boosts)) do
+		lines[#lines + 1] = line
+	end
+	lines[#lines + 1] = game.translate_string("hip_hangar_status_paid") .. ": " .. price_wrap(paid)
+	if carry then
+		lines[#lines + 1] = game.translate_string("hip_hangar_status_cargo") .. ": " .. tostring(carry_limit())
+		if state.pending_unload then
+			lines[#lines + 1] = game.translate_string("hip_hangar_status_pending")
+		end
+	end
+	return table.concat(lines, "\\n")
+end
+
+function stage_one_0_yes() stage(1, 0, true) end
+function stage_one_0_no() stage(1, 0, false) end
+function stage_one_1_yes() stage(1, 1, true) end
+function stage_one_1_no() stage(1, 1, false) end
+function stage_one_2_yes() stage(1, 2, true) end
+function stage_one_2_no() stage(1, 2, false) end
+function stage_one_3_yes() stage(1, 3, true) end
+function stage_one_3_no() stage(1, 3, false) end
+function stage_one_4_yes() stage(1, 4, true) end
+function stage_one_4_no() stage(1, 4, false) end
+function stage_two_0_yes() stage(2, 0, true) end
+function stage_two_0_no() stage(2, 0, false) end
+function stage_two_1_yes() stage(2, 1, true) end
+function stage_two_1_no() stage(2, 1, false) end
+function stage_two_2_yes() stage(2, 2, true) end
+function stage_two_2_no() stage(2, 2, false) end
+function stage_two_3_yes() stage(2, 3, true) end
+function stage_two_3_no() stage(2, 3, false) end
+function stage_two_4_yes() stage(2, 4, true) end
+function stage_two_4_no() stage(2, 4, false) end
+
+function on_game_start()
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("on_before_level_changing", on_before_level_changing)
+	RegisterScriptCallback("actor_on_before_death", actor_on_before_death)
+	RegisterScriptCallback("npc_on_choose_weapon", npc_on_choose_weapon)
+	hook_exchange()
+	hook_weight()
+	hook_companion_inv()
+	hook_become()
+	hook_end_task()
+end

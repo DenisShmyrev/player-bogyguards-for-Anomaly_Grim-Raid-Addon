@@ -1,0 +1,371 @@
+-- Once per save: Hip standing on l10_radar. No escort, no vendor, no path box.
+-- On load, release only the stool this mod already saved. Other chairs of that section stay.
+-- Do not assign ignore_place at file load. Hideout Furniture replaces that whole table
+-- while scripts load, which would wipe a key written here.
+
+local LEVEL = "l10_radar"
+local NPC_SECTION = "hip_hangar"
+local CHAIR_SECTION = "raid_shelter_npc_chair"
+local RESTR_SECTION = "hip_hangar_restr"
+local HIP_X = 648.8400879
+local HIP_Y = -43.87913895
+local HIP_Z = 177.6975403
+-- Stool this mod spawned before she stood. Match section and this point, not every chair.
+local CHAIR_X = 648.9195863511
+local CHAIR_Y = -43.87913895
+local CHAIR_Z = 177.3983339619
+local CHAIR_REACH = 0.5
+local LVID = 226732
+local GVID = 2535
+local YAW = 0.00995189
+
+local state = { spawned = false }
+local tick = 0
+local restr_cleared = false
+local chair_cleared = false
+local pending_restr_names = {}
+local ignore_retried = false
+
+local function save_state(m_data)
+	m_data.hip_hangar = { spawned = state.spawned and true or false }
+end
+
+local function load_state(m_data)
+	local saved = m_data and m_data.hip_hangar
+	if saved and saved.spawned then
+		state.spawned = true
+	end
+end
+
+local function section_defined(name)
+	local ok, ini = pcall(system_ini)
+	if not ok or not ini or not ini.section_exist then
+		return true
+	end
+	return ini:section_exist(name)
+end
+
+local function section_alive_in_sim(name)
+	local sim = alife()
+	if not sim then
+		return false
+	end
+	local found = false
+	sim:iterate_objects(function(se)
+		if (not found) and se and se.section_name and se:section_name() == name then
+			found = true
+		end
+	end)
+	return found
+end
+
+local function apply_logic(se)
+	if not (utils_stpk and utils_stpk.get_stalker_data and utils_stpk.set_stalker_data) then
+		return
+	end
+	local data = utils_stpk.get_stalker_data(se)
+	if not data then
+		return
+	end
+	data.custom_data = "[logic]\ncfg = scripts\\hip_hangar.ltx\n"
+	data.visual_name = [[actors\mnp_npc_remeik\girl]]
+	utils_stpk.set_stalker_data(data, se)
+end
+
+-- GRA pda.calculate_rankings skips stalkers with a story_id (like raid_trader / Шустрый).
+local function ensure_story_id(se)
+	if not se then
+		return
+	end
+	local sid = story_objects and story_objects.story_id_by_object_id and story_objects.story_id_by_object_id[se.id]
+	if sid then
+		return
+	end
+	if story_objects and story_objects.check_spawn_ini_for_story_id then
+		pcall(function()
+			story_objects.check_spawn_ini_for_story_id(se)
+		end)
+		sid = story_objects.story_id_by_object_id[se.id]
+		if sid then
+			return
+		end
+	end
+	if story_objects and story_objects.register then
+		pcall(function()
+			story_objects.register(se.id, "hip_hangar")
+		end)
+	end
+end
+
+local function find_hip_se()
+	local sim = alife()
+	if not sim then
+		return nil
+	end
+	local found
+	sim:iterate_objects(function(se)
+		if (not found) and se and se.section_name and se:section_name() == NPC_SECTION then
+			found = se
+		end
+	end)
+	return found
+end
+
+local function release_obj(se)
+	if not se then
+		return true
+	end
+	return pcall(function()
+		alife():release(se, true)
+	end)
+end
+
+local function field_points_at_restr(value)
+	if type(value) ~= "string" or value == "" then
+		return false
+	end
+	for token in string.gmatch(value, "[^,%s]+") do
+		if token == RESTR_SECTION or pending_restr_names[token] then
+			return true
+		end
+	end
+	return false
+end
+
+local function clear_npc_restr(se)
+	if not (utils_stpk and utils_stpk.get_stalker_data and utils_stpk.set_stalker_data) then
+		return nil
+	end
+	local data = utils_stpk.get_stalker_data(se)
+	if not data then
+		return true
+	end
+	local changed = false
+	if field_points_at_restr(data.base_in_restrictors) then
+		data.base_in_restrictors = ""
+		changed = true
+	end
+	if field_points_at_restr(data.base_out_restrictors) then
+		data.base_out_restrictors = ""
+		changed = true
+	end
+	if changed then
+		utils_stpk.set_stalker_data(data, se)
+	end
+	return true
+end
+
+-- Runs from actor_on_first_update / the update retry, before the once-per-save spawn flag.
+local function clear_saved_restr()
+	if restr_cleared then
+		return
+	end
+	if not alife then
+		return
+	end
+	local sim = alife()
+	if not sim then
+		return
+	end
+
+	local doomed = {}
+	local scanned = pcall(function()
+		sim:iterate_objects(function(se)
+			if se and se.section_name and se:section_name() == RESTR_SECTION then
+				local name_ok, name = pcall(function()
+					return se:name()
+				end)
+				if name_ok and type(name) == "string" and name ~= "" then
+					pending_restr_names[name] = true
+				end
+				doomed[#doomed + 1] = se
+			end
+		end)
+	end)
+	if not scanned then
+		return
+	end
+
+	for i = 1, #doomed do
+		if not release_obj(doomed[i]) then
+			return
+		end
+	end
+
+	local need_retry = false
+	local cleared = pcall(function()
+		sim:iterate_objects(function(se)
+			if need_retry or not (se and se.section_name) then
+				return
+			end
+			if se:section_name() ~= NPC_SECTION then
+				return
+			end
+			if clear_npc_restr(se) == nil then
+				need_retry = true
+			end
+		end)
+	end)
+	if not cleared or need_retry then
+		return
+	end
+
+	restr_cleared = true
+	if #doomed > 0 then
+		printf("[hip_hangar] released saved %s", RESTR_SECTION)
+	end
+end
+
+-- Same retry as the restrictor: a failed scan or release leaves the flag clear.
+-- Only a chair of our section within CHAIR_REACH of the old stool point is released.
+local function clear_saved_chair()
+	if chair_cleared then
+		return
+	end
+	if not alife then
+		return
+	end
+	local sim = alife()
+	if not sim then
+		return
+	end
+
+	local reach2 = CHAIR_REACH * CHAIR_REACH
+	local doomed = {}
+	local need_retry = false
+	local scanned = pcall(function()
+		sim:iterate_objects(function(se)
+			if need_retry or not (se and se.section_name) then
+				return
+			end
+			if se:section_name() ~= CHAIR_SECTION then
+				return
+			end
+			local ok_pos, near = pcall(function()
+				local pos = se.position
+				if not pos then
+					return nil
+				end
+				local dx = pos.x - CHAIR_X
+				local dy = pos.y - CHAIR_Y
+				local dz = pos.z - CHAIR_Z
+				return (dx * dx + dy * dy + dz * dz) <= reach2
+			end)
+			if not ok_pos or near == nil then
+				need_retry = true
+				return
+			end
+			if near then
+				doomed[#doomed + 1] = se
+			end
+		end)
+	end)
+	if not scanned or need_retry then
+		return
+	end
+
+	for i = 1, #doomed do
+		if not release_obj(doomed[i]) then
+			return
+		end
+	end
+
+	chair_cleared = true
+	if #doomed > 0 then
+		printf("[hip_hangar] released saved %s", CHAIR_SECTION)
+	end
+end
+
+local function try_spawn()
+	clear_saved_restr()
+	clear_saved_chair()
+	if state.spawned then
+		return
+	end
+	if not (db and db.actor and alife) then
+		return
+	end
+	local ok, lname = pcall(function()
+		return level.name()
+	end)
+	if not ok or lname ~= LEVEL then
+		return
+	end
+	local existing = find_hip_se()
+	if existing then
+		ensure_story_id(existing)
+		state.spawned = true
+		return
+	end
+	if not section_defined(NPC_SECTION) then
+		return
+	end
+
+	local npc = alife_create(NPC_SECTION, vector():set(HIP_X, HIP_Y, HIP_Z), LVID, GVID)
+	if npc then
+		npc.angle = vector():set(0, YAW, 0)
+		apply_logic(npc)
+		ensure_story_id(npc)
+		state.spawned = true
+		printf("[hip_hangar] spawned Hip at %.4f %.4f %.4f yaw %.8f", HIP_X, HIP_Y, HIP_Z, YAW)
+		return
+	end
+	printf("! [hip_hangar] hip_hangar section did not spawn")
+end
+
+local function assign_ignore_place()
+	if type(ignore_place) ~= "table" then
+		return false
+	end
+	ignore_place.hip = {
+		{ 649.78, -43.85894, 178.51 },
+		{ 647.98, -43.85894, 178.51 },
+		{ 649.78, -43.85894, 176.71 },
+		{ 647.98, -43.85894, 176.71 },
+	}
+	return true
+end
+
+local function retry_ignore_place()
+	if ignore_retried then
+		return
+	end
+	ignore_retried = true
+	if type(ignore_place) == "table" and ignore_place.hip then
+		return
+	end
+	assign_ignore_place()
+end
+
+local function on_actor_first()
+	clear_saved_restr()
+	clear_saved_chair()
+	retry_ignore_place()
+	try_spawn()
+end
+
+local function on_update()
+	if restr_cleared and chair_cleared and state.spawned then
+		return
+	end
+	local now = time_global()
+	if tick > now then
+		return
+	end
+	tick = now + 1000
+	if not restr_cleared then
+		clear_saved_restr()
+	end
+	if not chair_cleared then
+		clear_saved_chair()
+	end
+	try_spawn()
+end
+
+function on_game_start()
+	assign_ignore_place()
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("actor_on_first_update", on_actor_first)
+	RegisterScriptCallback("actor_on_update", on_update)
+end

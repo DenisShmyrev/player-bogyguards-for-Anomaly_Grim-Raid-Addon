@@ -1,0 +1,41 @@
+-- MCM tree lives in hip_hangar_mcm.script (hip/hire + hip/boost).
+-- This file only exposes defensive readers for companion boost defaults.
+
+local MCM_ID = "hip"
+
+local DEFAULTS = {
+	master       = false,
+	regen        = false,
+	regen_rate   = 2,
+	regen_delay  = 3,
+	rank         = false,
+	rank_damage  = 5,
+	plate        = false,
+	plate_strong = 1.0,
+	plate_absorb = 40,
+	plate_repair = 0.01,
+	plate_msg    = false,
+	plate_1      = "kevlar",
+	plate_2      = "plates",
+	plate_3      = "ceramic",
+	plate_4      = "polymer_up",
+}
+
+function on_mcm_load()
+	return nil
+end
+
+function get(key)
+	local def = DEFAULTS[key]
+	if hip_hangar_mcm and hip_hangar_mcm.get_boost then
+		return hip_hangar_mcm.get_boost(key)
+	end
+	if not (ui_mcm and ui_mcm.get) then
+		return def
+	end
+	local ok, v = pcall(ui_mcm.get, MCM_ID .. "/boost/" .. key)
+	if not ok or v == nil then
+		return def
+	end
+	return v
+end

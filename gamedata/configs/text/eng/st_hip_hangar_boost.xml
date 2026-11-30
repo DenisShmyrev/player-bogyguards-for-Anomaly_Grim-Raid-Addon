@@ -1,0 +1,136 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<string_table>
+	<string id="ui_mcm_menu_hipboost">
+		<text>Hip: Companion Boost</text>
+	</string>
+	<string id="ui_mcm_hipboost_title">
+		<text>Hip: Companion Boost</text>
+	</string>
+	<string id="ui_mcm_hipboost_info">
+		<text>These settings affect only fighters hired through Hip. Other companions are not affected.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_master">
+		<text>Master enable: companion improvements</text>
+	</string>
+	<string id="ui_mcm_hipboost_master_desc">
+		<text>.\n\nTurns all of the features on this page on or off at once.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_regen">
+		<text>Enable HP regeneration</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_desc">
+		<text>.\n\nHired companions slowly recover health between bursts of combat.</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_rate">
+		<text>HP regeneration rate (% per second)</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_rate_desc">
+		<text>.\n\n2 means 2 percent of maximum health per second. Higher actor rank makes recovery a little faster (up to +32%).</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_delay">
+		<text>Regeneration delay after a hit (seconds)</text>
+	</string>
+	<string id="ui_mcm_hipboost_regen_delay_desc">
+		<text>.\n\nRegeneration and plate self-repair start only after the companion has gone this long without taking damage.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_rank">
+		<text>Enable strength scaling by actor rank</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_desc">
+		<text>.\n\nCompanions only. Their damage and recovery scale with YOUR rank, not with the hired fighter's tier.</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_damage">
+		<text>Damage bonus per rank (%)</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_damage_desc">
+		<text>.\n\nEach boost rank adds this much to the damage your companion deals. Boost ranks: novice=0, trainee=1, experienced/professional=2, veteran/expert=3, master/legend=4.</text>
+	</string>
+	<string id="ui_mcm_hipboost_rank_info">
+		<text>On hire a companion is also topped up to full health. The engine has no per-NPC maximum-health setter, so "more HP" is implemented as full health on hire, faster recovery and a stronger plate at higher rank.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_plate">
+		<text>Enable armour plate shield</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_desc">
+		<text>.\n\nGives the companion a temporary shield bar with finite condition. Chest and arm gunshots are absorbed; head and non-bullet hits bypass it, so the companion can still die.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_strong">
+		<text>Plate strength (condition multiplier)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_strong_desc">
+		<text>.\n\n1.0 = standard. Higher values mean the plate survives more hits before breaking.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_absorb">
+		<text>Plate absorption (base %)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_absorb_desc">
+		<text>.\n\nBase share of a bullet's damage absorbed by the plate. The plate type adds a bonus: kevlar +0, plates +10, ceramic +20, polymer_up +30. Total is capped at 95%.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_repair">
+		<text>Plate self-repair per second (condition)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_repair_desc">
+		<text>.\n\nSlowly restores plate condition after the delay. 0.01 means about 100 seconds to fully repair a standard plate. A broken plate rebuilds only after this repair.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_msg">
+		<text>Show plate messages</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_msg_desc">
+		<text>.\n\nDisplays "Armour plate absorbed the hit" and "Armour plate shattered!". Absorb messages are throttled to one per 2.5 seconds.</text>
+	</string>
+
+	<string id="ui_mcm_hipboost_plate_1">
+		<text>Plate for boost rank 1 (trainee)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_1_desc">
+		<text>.\n\nRank 0 (novice) has no plate by design.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_2">
+		<text>Plate for boost rank 2 (experienced / professional)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_2_desc">
+		<text>.\n\nType sets both capacity and an absorption bonus.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_3">
+		<text>Plate for boost rank 3 (veteran / expert)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_3_desc">
+		<text>.\n\nType sets both capacity and an absorption bonus.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_4">
+		<text>Plate for boost rank 4 (master / legend)</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_4_desc">
+		<text>.\n\nType sets both capacity and an absorption bonus.</text>
+	</string>
+	<string id="ui_mcm_hipboost_plate_info">
+		<text>Capacity: kevlar 1.0, plates 1.4, ceramic 1.8, polymer_up 2.2 (multiplied by plate strength). Absorption bonus: +0 / +10 / +20 / +30 percent.</text>
+	</string>
+
+	<string id="ui_mcm_lst_hb_none">
+		<text>None</text>
+	</string>
+	<string id="ui_mcm_lst_hb_kevlar">
+		<text>Kevlar</text>
+	</string>
+	<string id="ui_mcm_lst_hb_plates">
+		<text>Steel plates</text>
+	</string>
+	<string id="ui_mcm_lst_hb_ceramic">
+		<text>Ceramic plate</text>
+	</string>
+	<string id="ui_mcm_lst_hb_polymer_up">
+		<text>Polymer composite</text>
+	</string>
+
+	<string id="st_hip_boost_absorb">
+		<text>Armour plate absorbed the hit</text>
+	</string>
+	<string id="st_hip_boost_break">
+		<text>Armour plate shattered!</text>
+	</string>
+</string_table>

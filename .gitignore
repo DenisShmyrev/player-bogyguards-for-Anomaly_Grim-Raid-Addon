@@ -1,0 +1,6 @@
+# MO2 local metadata
+/meta.ini
+
+# Backups / editor leftovers
+*.disabled
+.vscode/

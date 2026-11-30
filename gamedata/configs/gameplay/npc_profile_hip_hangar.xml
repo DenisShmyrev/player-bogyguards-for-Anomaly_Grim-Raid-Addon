@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding="UTF-8"?>
+<xml>
+	<character id="hip_hangar">
+		<class>hip_hangar</class>
+		<specific_character>hip_hangar</specific_character>
+	</character>
+</xml>

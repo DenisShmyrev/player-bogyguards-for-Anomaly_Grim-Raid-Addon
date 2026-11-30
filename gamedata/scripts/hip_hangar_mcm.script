@@ -1,0 +1,126 @@
+-- MCM: one "hip" root with hire + companion-boost submenus.
+-- hip_hangar_hire / hip_hangar_companion_boost read hip/hire/* and hip/boost/*.
+
+local MCM_ID = "hip"
+
+local HIRE_DEFAULTS = {
+	debug = false,
+	debug_mode = "trainee_rank",
+}
+
+local BOOST_DEFAULTS = {
+	master       = false,
+	regen        = false,
+	regen_rate   = 2,
+	regen_delay  = 3,
+	rank         = false,
+	rank_damage  = 5,
+	plate        = false,
+	plate_strong = 1.0,
+	plate_absorb = 40,
+	plate_repair = 0.01,
+	plate_msg    = false,
+	logging      = false,
+	plate_1      = "kevlar",
+	plate_2      = "plates",
+	plate_3      = "ceramic",
+	plate_4      = "polymer_up",
+}
+
+local DEBUG_MODE_CONTENT = {
+	{ "trainee_rank", "hh_dbg_rank" },
+	{ "experienced_rank", "hh_dbg_exp" },
+	{ "professional_rank", "hh_dbg_pro" },
+	{ "veteran_rank", "hh_dbg_vet" },
+	{ "legend_rank", "hh_dbg_leg" },
+	{ "open_access", "hh_dbg_access" },
+}
+
+local PLATE_CONTENT = {
+	{ "none",       "hb_none" },
+	{ "kevlar",     "hb_kevlar" },
+	{ "plates",     "hb_plates" },
+	{ "ceramic",    "hb_ceramic" },
+	{ "polymer_up", "hb_polymer_up" },
+}
+
+local function hire_group()
+	return {
+		{ id = "title", type = "slide", link = "ui_options_slider_player",
+		  text = "ui_mcm_hiphangar_title", size = { 512, 50 }, spacing = 20 },
+		{ id = "debug", type = "check", val = 1, def = false, text = "ui_mcm_hiphangar_debug" },
+		{ id = "debug_mode", type = "list", val = 0, def = "trainee_rank",
+		  text = "ui_mcm_hiphangar_debug_mode", content = DEBUG_MODE_CONTENT },
+		{ id = "debug_desc", type = "desc", clr = { 200, 235, 76, 52 },
+		  text = "ui_mcm_hiphangar_debug_desc" },
+	}
+end
+
+local function boost_group()
+	return {
+		{ id = "title", type = "slide", link = "ui_options_slider_player",
+		  text = "ui_mcm_hipboost_title", size = { 512, 50 }, spacing = 20 },
+		{ id = "master", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_master" },
+		{ id = "info", type = "desc", clr = { 200, 235, 76, 52 },
+		  text = "ui_mcm_hipboost_info" },
+		{ id = "regen", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_regen" },
+		{ id = "regen_rate", type = "track", val = 2, min = 0, max = 20, step = 1, def = 2,
+		  text = "ui_mcm_hipboost_regen_rate" },
+		{ id = "regen_delay", type = "track", val = 2, min = 0, max = 15, step = 1, def = 3,
+		  text = "ui_mcm_hipboost_regen_delay" },
+		{ id = "rank", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_rank" },
+		{ id = "rank_damage", type = "track", val = 2, min = 0, max = 20, step = 1, def = 5,
+		  text = "ui_mcm_hipboost_rank_damage" },
+		{ id = "rank_info", type = "desc", clr = { 200, 235, 76, 52 },
+		  text = "ui_mcm_hipboost_rank_info" },
+		{ id = "plate", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_plate" },
+		{ id = "plate_strong", type = "track", val = 2, min = 0.1, max = 3.0, step = 0.1, def = 1.0,
+		  text = "ui_mcm_hipboost_plate_strong" },
+		{ id = "plate_absorb", type = "track", val = 2, min = 5, max = 90, step = 5, def = 40,
+		  text = "ui_mcm_hipboost_plate_absorb" },
+		{ id = "plate_repair", type = "track", val = 2, min = 0, max = 0.2, step = 0.01, def = 0.01,
+		  text = "ui_mcm_hipboost_plate_repair" },
+		{ id = "plate_msg", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_plate_msg" },
+		{ id = "logging", type = "check", val = 1, def = false, text = "ui_mcm_hipboost_logging" },
+		{ id = "plate_1", type = "list", val = 0, def = "kevlar", content = PLATE_CONTENT,
+		  text = "ui_mcm_hipboost_plate_1" },
+		{ id = "plate_2", type = "list", val = 0, def = "plates", content = PLATE_CONTENT,
+		  text = "ui_mcm_hipboost_plate_2" },
+		{ id = "plate_3", type = "list", val = 0, def = "ceramic", content = PLATE_CONTENT,
+		  text = "ui_mcm_hipboost_plate_3" },
+		{ id = "plate_4", type = "list", val = 0, def = "polymer_up", content = PLATE_CONTENT,
+		  text = "ui_mcm_hipboost_plate_4" },
+		{ id = "plate_info", type = "desc", clr = { 200, 235, 76, 52 },
+		  text = "ui_mcm_hipboost_plate_info" },
+	}
+end
+
+function on_mcm_load()
+	return {
+		id = MCM_ID,
+		text = "ui_mcm_menu_hip",
+		gr = {
+			{ id = "hire", text = "ui_mcm_menu_hip_hire", sh = true, gr = hire_group() },
+			{ id = "boost", text = "ui_mcm_menu_hip_boost", sh = true, gr = boost_group() },
+		},
+	}
+end
+
+local function mcm_get(path, def)
+	if not (ui_mcm and ui_mcm.get) then
+		return def
+	end
+	local ok, v = pcall(ui_mcm.get, path)
+	if not ok or v == nil then
+		return def
+	end
+	return v
+end
+
+function get(key)
+	return mcm_get(MCM_ID .. "/hire/" .. key, HIRE_DEFAULTS[key])
+end
+
+function get_boost(key)
+	return mcm_get(MCM_ID .. "/boost/" .. key, BOOST_DEFAULTS[key])
+end

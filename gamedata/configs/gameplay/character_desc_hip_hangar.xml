@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding="windows-1251"?>
+<xml>
+	<specific_character id="hip_hangar" team_default="1">
+		<name>st_hip_hangar_name</name>
+		<icon>ui_inGame2_Hip</icon>
+		<map_icon x="1" y="0"></map_icon>
+		<bio>st_hip_hangar_bio</bio>
+
+		<class>hip_hangar</class>
+		<community>stalker</community>
+		<terrain_sect>stalker_terrain</terrain_sect>
+		<snd_config>characters_voice\human\woman\</snd_config>
+
+		<rank>160</rank>
+		<reputation>900</reputation>
+		<money min="0" max="0" infinitive="0"/>
+
+		<visual>actors\mnp_npc_remeik\girl</visual>
+		<supplies>
+		[spawn] \n
+		</supplies>
+#include "gameplay\character_criticals.xml"
+		<start_dialog>hip_hangar_greet</start_dialog>
+	</specific_character>
+</xml>

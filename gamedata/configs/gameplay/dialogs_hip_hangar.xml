@@ -1,0 +1,520 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<game_dialogs>
+	<!--
+		X-Ray dialogue levels must alternate:
+		  NPC line  -> player answers -> NPC line -> player answers ...
+		An actor phrase must point to exactly one NPC phrase, and an NPC
+		phrase must point to player answer phrases. Otherwise the engine
+		labels the lines with the wrong speaker and offers NPC text as an
+		answer (the NPC speaks a player line and the answer list shows an NPC line).
+	-->
+	<dialog id="hip_hangar_greet">
+		<phrase_list>
+			<!-- NPC: greeting -->
+			<phrase id="0">
+				<text>hip_hangar_greet_0</text>
+				<next>3</next>
+				<next>36</next>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- Player: intro (no contact yet) -->
+			<phrase id="3">
+				<precondition>hip_hangar_hire.no_contact</precondition>
+				<text>hip_hangar_ask_who</text>
+				<next>23</next>
+			</phrase>
+			<phrase id="23">
+				<script_text>hip_hangar_hire.intro_who_text</script_text>
+				<next>3</next>
+				<next>36</next>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<phrase id="36">
+				<precondition>hip_hangar_hire.can_establish_contact</precondition>
+				<text>hip_hangar_contact_offer</text>
+				<action>hip_hangar_hire.grant_contact</action>
+				<next>72</next>
+			</phrase>
+			<phrase id="72">
+				<text>hip_hangar_contact_done</text>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- Player: main menu -->
+			<phrase id="30">
+				<precondition>hip_hangar_hire.can_show_prices</precondition>
+				<text>hip_hangar_prices</text>
+				<next>33</next>
+			</phrase>
+			<phrase id="31">
+				<precondition>hip_hangar_hire.can_hire</precondition>
+				<text>hip_hangar_want</text>
+				<next>40</next>
+			</phrase>
+			<phrase id="34">
+				<precondition>hip_hangar_hire.has_deal</precondition>
+				<text>hip_hangar_remind</text>
+				<next>71</next>
+			</phrase>
+			<phrase id="32">
+				<text>actor_break_dialog_2</text>
+				<action>dialogs.break_dialog</action>
+			</phrase>
+
+			<!-- NPC: price list, then back to the menu -->
+			<phrase id="33">
+				<script_text>hip_hangar_hire.prices_list_text</script_text>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- NPC: how many guards -->
+			<phrase id="40">
+				<text>hip_hangar_count_prompt</text>
+				<next>1</next>
+				<next>2</next>
+				<next>35</next>
+			</phrase>
+			<phrase id="1">
+				<precondition>hip_hangar_hire.can_one</precondition>
+				<text>hip_hangar_one</text>
+				<next>41</next>
+			</phrase>
+			<phrase id="2">
+				<precondition>hip_hangar_hire.can_two</precondition>
+				<text>hip_hangar_two</text>
+				<next>42</next>
+			</phrase>
+
+			<!-- NPC: which rank, split by count so both price lists never mix -->
+			<phrase id="41">
+				<text>hip_hangar_rank_prompt</text>
+				<next>100</next>
+				<next>101</next>
+				<next>102</next>
+				<next>103</next>
+				<next>104</next>
+				<next>35</next>
+			</phrase>
+			<phrase id="42">
+				<text>hip_hangar_rank_prompt</text>
+				<next>200</next>
+				<next>201</next>
+				<next>202</next>
+				<next>203</next>
+				<next>204</next>
+				<next>35</next>
+			</phrase>
+
+			<!-- Player: one guard, rank -->
+			<phrase id="100">
+				<precondition>hip_hangar_hire.can_one_0</precondition>
+				<script_text>hip_hangar_hire.one_rank_0_text</script_text>
+				<next>110</next>
+			</phrase>
+			<phrase id="101">
+				<precondition>hip_hangar_hire.can_one_1</precondition>
+				<script_text>hip_hangar_hire.one_rank_1_text</script_text>
+				<next>111</next>
+			</phrase>
+			<phrase id="102">
+				<precondition>hip_hangar_hire.can_one_2</precondition>
+				<script_text>hip_hangar_hire.one_rank_2_text</script_text>
+				<next>112</next>
+			</phrase>
+			<phrase id="103">
+				<precondition>hip_hangar_hire.can_one_3</precondition>
+				<script_text>hip_hangar_hire.one_rank_3_text</script_text>
+				<next>113</next>
+			</phrase>
+			<phrase id="104">
+				<precondition>hip_hangar_hire.can_one_4</precondition>
+				<script_text>hip_hangar_hire.one_rank_4_text</script_text>
+				<next>114</next>
+			</phrase>
+
+			<!-- Player: two guards, rank -->
+			<phrase id="200">
+				<precondition>hip_hangar_hire.can_two_0</precondition>
+				<script_text>hip_hangar_hire.two_rank_0_text</script_text>
+				<next>210</next>
+			</phrase>
+			<phrase id="201">
+				<precondition>hip_hangar_hire.can_two_1</precondition>
+				<script_text>hip_hangar_hire.two_rank_1_text</script_text>
+				<next>211</next>
+			</phrase>
+			<phrase id="202">
+				<precondition>hip_hangar_hire.can_two_2</precondition>
+				<script_text>hip_hangar_hire.two_rank_2_text</script_text>
+				<next>212</next>
+			</phrase>
+			<phrase id="203">
+				<precondition>hip_hangar_hire.can_two_3</precondition>
+				<script_text>hip_hangar_hire.two_rank_3_text</script_text>
+				<next>213</next>
+			</phrase>
+			<phrase id="204">
+				<precondition>hip_hangar_hire.can_two_4</precondition>
+				<script_text>hip_hangar_hire.two_rank_4_text</script_text>
+				<next>214</next>
+			</phrase>
+
+			<!-- NPC: carry question, one guard -->
+			<phrase id="110">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>1000</next>
+				<next>1001</next>
+			</phrase>
+			<phrase id="111">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>1010</next>
+				<next>1011</next>
+			</phrase>
+			<phrase id="112">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>1020</next>
+				<next>1021</next>
+			</phrase>
+			<phrase id="113">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>1030</next>
+				<next>1031</next>
+			</phrase>
+			<phrase id="114">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>1040</next>
+				<next>1041</next>
+			</phrase>
+
+			<!-- NPC: carry question, two guards -->
+			<phrase id="210">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>2000</next>
+				<next>2001</next>
+			</phrase>
+			<phrase id="211">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>2010</next>
+				<next>2011</next>
+			</phrase>
+			<phrase id="212">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>2020</next>
+				<next>2021</next>
+			</phrase>
+			<phrase id="213">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>2030</next>
+				<next>2031</next>
+			</phrase>
+			<phrase id="214">
+				<script_text>hip_hangar_hire.carry_prompt_text</script_text>
+				<next>2040</next>
+				<next>2041</next>
+			</phrase>
+
+			<!-- Player: carry answer, one guard -->
+			<phrase id="1000">
+				<precondition>hip_hangar_hire.can_carry_one_0</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_one_0_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1001">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_one_0_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1010">
+				<precondition>hip_hangar_hire.can_carry_one_1</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_one_1_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1011">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_one_1_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1020">
+				<precondition>hip_hangar_hire.can_carry_one_2</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_one_2_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1021">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_one_2_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1030">
+				<precondition>hip_hangar_hire.can_carry_one_3</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_one_3_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1031">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_one_3_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1040">
+				<precondition>hip_hangar_hire.can_carry_one_4</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_one_4_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="1041">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_one_4_no</action>
+				<next>49</next>
+			</phrase>
+
+			<!-- Player: carry answer, two guards -->
+			<phrase id="2000">
+				<precondition>hip_hangar_hire.can_carry_two_0</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_two_0_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2001">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_two_0_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2010">
+				<precondition>hip_hangar_hire.can_carry_two_1</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_two_1_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2011">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_two_1_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2020">
+				<precondition>hip_hangar_hire.can_carry_two_2</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_two_2_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2021">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_two_2_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2030">
+				<precondition>hip_hangar_hire.can_carry_two_3</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_two_3_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2031">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_two_3_no</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2040">
+				<precondition>hip_hangar_hire.can_carry_two_4</precondition>
+				<script_text>hip_hangar_hire.carry_option_text</script_text>
+				<action>hip_hangar_hire.stage_two_4_yes</action>
+				<next>49</next>
+			</phrase>
+			<phrase id="2041">
+				<text>hip_hangar_carry_no</text>
+				<action>hip_hangar_hire.stage_two_4_no</action>
+				<next>49</next>
+			</phrase>
+
+			<!-- NPC: single plate step; its children are player answers -->
+			<phrase id="49">
+				<script_text>hip_hangar_hire.boost_plate_intro_text</script_text>
+				<next>501</next>
+				<next>502</next>
+				<next>503</next>
+				<next>504</next>
+				<next>505</next>
+				<next>507</next>
+			</phrase>
+			<phrase id="501">
+								<precondition>hip_hangar_hire.can_buy_boost_plate</precondition>
+<text>hip_hangar_boost_plate_1</text>
+				<action>hip_hangar_hire.stage_boost_plate_1</action>
+				<next>53</next>
+			</phrase>
+			<phrase id="502">
+								<precondition>hip_hangar_hire.can_buy_boost_plate</precondition>
+<text>hip_hangar_boost_plate_2</text>
+				<action>hip_hangar_hire.stage_boost_plate_2</action>
+				<next>53</next>
+			</phrase>
+			<phrase id="503">
+								<precondition>hip_hangar_hire.can_buy_boost_plate</precondition>
+<text>hip_hangar_boost_plate_3</text>
+				<action>hip_hangar_hire.stage_boost_plate_3</action>
+				<next>53</next>
+			</phrase>
+			<phrase id="504">
+								<precondition>hip_hangar_hire.can_buy_boost_plate</precondition>
+<text>hip_hangar_boost_plate_4</text>
+				<action>hip_hangar_hire.stage_boost_plate_4</action>
+				<next>53</next>
+			</phrase>
+			<phrase id="505">
+								<precondition>hip_hangar_hire.can_buy_boost_plate</precondition>
+<text>hip_hangar_boost_plate_no_plain</text>
+				<action>hip_hangar_hire.stage_boost_plate_no</action>
+				<next>53</next>
+			</phrase>
+
+			<!-- Step 2: next available perk (NPC) -->
+			<phrase id="53">
+				<script_text>hip_hangar_hire.boost_next_intro_text</script_text>
+				<next>531</next>
+				<next>532</next>
+				<next>561</next>
+				<next>562</next>
+				<next>507</next>
+			</phrase>
+			<phrase id="531">
+				<precondition>hip_hangar_hire.can_buy_boost_regen</precondition>
+				<text>hip_hangar_boost_med_yes</text>
+				<action>hip_hangar_hire.stage_boost_regen_yes</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="532">
+				<precondition>hip_hangar_hire.can_buy_boost_regen</precondition>
+				<text>hip_hangar_boost_med_no</text>
+				<action>hip_hangar_hire.stage_boost_regen_no</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="561">
+				<precondition>hip_hangar_hire.can_take_ammo</precondition>
+				<text>hip_hangar_boost_ammo_yes</text>
+				<action>hip_hangar_hire.stage_boost_ammo_yes</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="562">
+				<precondition>hip_hangar_hire.can_take_ammo</precondition>
+				<text>hip_hangar_boost_ammo_no</text>
+				<action>hip_hangar_hire.stage_boost_ammo_no</action>
+				<next>60</next>
+			</phrase>
+			<phrase id="507">
+				<precondition>hip_hangar_hire.skip_boost_plate</precondition>
+				<text>hip_hangar_boost_done</text>
+				<next>60</next>
+			</phrase>
+
+			<!-- NPC: contract summary -->
+			<phrase id="60">
+				<script_text>hip_hangar_hire.summary_text</script_text>
+				<next>61</next>
+				<next>62</next>
+			</phrase>
+			<phrase id="61">
+				<precondition>hip_hangar_hire.can_confirm</precondition>
+				<text>hip_hangar_yes</text>
+				<action>hip_hangar_hire.confirm_hire</action>
+				<next>63</next>
+			</phrase>
+			<phrase id="62">
+				<text>hip_hangar_cancel</text>
+				<action>hip_hangar_hire.clear_pending</action>
+				<next>70</next>
+			</phrase>
+
+			<!-- NPC: deal done -->
+			<phrase id="63">
+				<script_text>hip_hangar_hire.deal_text</script_text>
+				<next>34</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- Player: back out of the count/rank choice -->
+			<phrase id="35">
+				<text>hip_hangar_cancel</text>
+				<action>hip_hangar_hire.clear_pending</action>
+				<next>70</next>
+			</phrase>
+
+			<!-- NPC: return to the menu after a cancel -->
+			<phrase id="70">
+				<text>hip_hangar_menu</text>
+				<next>3</next>
+				<next>36</next>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- NPC: active contract reminder -->
+			<phrase id="71">
+				<script_text>hip_hangar_hire.status_text</script_text>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+
+			<!-- DEBUG: one line; MCM debug_mode = trainee_rank | open_access -->
+			<phrase id="80">
+				<precondition>hip_hangar_hire.debug_menu</precondition>
+				<script_text>hip_hangar_hire.debug_offer_text</script_text>
+				<action>hip_hangar_hire.debug_apply</action>
+				<next>81</next>
+			</phrase>
+			<phrase id="81">
+				<script_text>hip_hangar_hire.debug_done_text</script_text>
+				<next>3</next>
+				<next>36</next>
+				<next>30</next>
+				<next>31</next>
+				<next>34</next>
+				<next>80</next>
+				<next>32</next>
+			</phrase>
+		</phrase_list>
+	</dialog>
+
+	<!-- Companion stat sheet: separate actor_dialog, shown before inventory. -->
+	<dialog id="hip_guard_stats">
+		<precondition>hip_hangar_hire.can_show_guard_stats</precondition>
+		<phrase_list>
+			<phrase id="0">
+				<text>hip_hangar_guard_stats_ask</text>
+				<next>1</next>
+			</phrase>
+			<phrase id="1">
+				<script_text>hip_hangar_hire.guard_stats_text</script_text>
+				<next>2</next>
+			</phrase>
+			<phrase id="2">
+				<text>hip_hangar_guard_stats_close</text>
+				<action>dialogs.break_dialog</action>
+			</phrase>
+		</phrase_list>
+	</dialog>
+</game_dialogs>

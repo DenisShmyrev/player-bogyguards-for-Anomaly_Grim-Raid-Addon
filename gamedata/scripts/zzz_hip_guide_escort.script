@@ -1,0 +1,122 @@
+--[[
+	zzz_hip_guide_escort.script
+
+	Hip-owned mitigation for GRA/Bolt guide (escort) tasks:
+	  raid_tasks_guide.squad_on_npc_death increments guide_dead for EVERY death
+	  in the guide squad. A hired Hip guard that merged into that squad would
+	  wrongly push guide_dead to the fail threshold.
+
+	Wrap squad_on_npc_death so a victim that is_our_guard() does not count.
+	Temporarily hide the task's guide_squad_id from the original; the
+	evacuation-target branch (t.evac_id) is left untouched.
+
+	zzz_ loads after GRA so on_game_start registers the wrapped callback.
+	Idempotent; fails open when Hip/GRA are not ready.
+--]]
+
+local installed = false
+local installed_at_file_scope = false
+local wrap_death_done = false
+
+local INVALID_ID = 65535
+
+local original_squad_on_npc_death = false
+
+local function log(fmt, ...)
+	if type(printf) == "function" then
+		pcall(printf, "[hip_guide_escort] " .. tostring(fmt), ...)
+	end
+end
+
+local function object_id(obj)
+	if not obj then return nil end
+	local ok, id = pcall(function()
+		if type(obj.id) == "function" then return obj:id() end
+		return obj.id
+	end)
+	if ok and type(id) == "number" and id ~= INVALID_ID then return id end
+
+	local ok2, id2 = pcall(function() return obj.id end)
+	if ok2 and type(id2) == "number" and id2 ~= INVALID_ID then return id2 end
+
+	return nil
+end
+
+local function victim_is_hip_guard(vid)
+	if not vid then return false end
+	if type(hip_hangar_hire) ~= "table" or type(hip_hangar_hire.is_our_guard) ~= "function" then
+		return false
+	end
+	local ok, ours = pcall(hip_hangar_hire.is_our_guard, vid)
+	return ok and ours == true
+end
+
+local function install()
+	if installed then return end
+	if type(raid_tasks_main) ~= "table" then return end
+	if wrap_death_done then
+		installed = true
+		return
+	end
+	if type(squad_on_npc_death) ~= "function" then return end
+
+	original_squad_on_npc_death = squad_on_npc_death
+	squad_on_npc_death = function(squad, se_obj, killer, ...)
+		local vid = object_id(se_obj)
+		local sid = object_id(squad)
+
+		-- Fail-open: not a Hip guard, or ids unknown — original GRA logic.
+		if not vid or not sid or not victim_is_hip_guard(vid) then
+			return original_squad_on_npc_death(squad, se_obj, killer, ...)
+		end
+
+		local active_t = raid_tasks_main.raid_active_tasks
+		local hidden = {}
+
+		if active_t then
+			for task_id, t in pairs(active_t) do
+				if t and t.guide_squad_id == sid then
+					-- Hide guide squad id so the original skips guide_dead++.
+					-- evac_id branch is unchanged.
+					hidden[task_id] = t.guide_squad_id
+					t.guide_squad_id = nil
+				end
+			end
+		end
+
+		local ok, err = pcall(original_squad_on_npc_death, squad, se_obj, killer, ...)
+
+		for task_id, gid in pairs(hidden) do
+			local t = active_t and active_t[task_id]
+			if t then t.guide_squad_id = gid end
+		end
+
+		if not ok then
+			log("original squad_on_npc_death error: %s", tostring(err))
+		elseif next(hidden) then
+			log("skipped guide_dead for hip guard %s squad %s", tostring(vid), tostring(sid))
+		end
+	end
+
+	wrap_death_done = true
+	installed = true
+end
+
+-- FILE SCOPE (pass 1): wrap before GRA's on_game_start captures the callback.
+install()
+installed_at_file_scope = installed
+
+function on_game_start()
+	if not installed then
+		install()
+		if installed and not installed_at_file_scope then
+			if type(UnregisterScriptCallback) == "function" then
+				pcall(UnregisterScriptCallback, "squad_on_npc_death", original_squad_on_npc_death)
+			end
+			if type(RegisterScriptCallback) == "function" then
+				pcall(RegisterScriptCallback, "squad_on_npc_death", squad_on_npc_death)
+			end
+			log("installed late; re-registered the wrapped death callback")
+		end
+	end
+end

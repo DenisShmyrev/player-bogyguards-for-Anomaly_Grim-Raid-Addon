@@ -1,0 +1,48 @@
+; Hip in the Radar hangar. Own character, not the Cordon story id devushka.
+![dialogs]
+>files = dialogs_hip_hangar
+
+![profiles]
+>files = npc_profile_hip_hangar
+>specific_characters_files = character_desc_hip_hangar
+
+[hip_hangar]:stalker
+$spawn                      = "respawn\hip_hangar"
+story_id                    = hip_hangar
+character_profile           = hip_hangar
+spec_rank                   = regular
+community                   = stalker
+custom_data                 = scripts\hip_hangar.ltx
+
+; Leash box. Spawn writes a 1.5 x 2 x 1.5 m shape on Hip and binds her to its name. No teleport.
+[hip_hangar_restr]:space_restrictor
+
+; One hired fighter each. Not raid_guide_* and not picked as a common sim squad.
+[hip_guard_stalker_0]:online_offline_group
+faction = stalker
+npc = sim_default_stalker_0
+npc_in_squad = 1, 1
+
+[hip_guard_stalker_1]:online_offline_group
+faction = stalker
+npc = sim_default_stalker_1
+npc_in_squad = 1, 1
+
+[hip_guard_stalker_2]:online_offline_group
+faction = stalker
+npc = sim_default_stalker_2
+npc_in_squad = 1, 1
+
+[hip_guard_stalker_3]:online_offline_group
+faction = stalker
+npc = sim_default_stalker_3
+npc_in_squad = 1, 1
+
+[hip_guard_stalker_4]:online_offline_group
+faction = stalker
+npc = sim_default_stalker_4
+npc_in_squad = 1, 1
+
+; One cargo box per paid carry contract. Not the guards' pockets.
+; Default inventory_box mesh. The box is buried under the actor; do not use dev_pda.
+[hip_hangar_cargo_box]:inventory_box

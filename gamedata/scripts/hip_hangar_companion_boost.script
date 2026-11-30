@@ -1,0 +1,680 @@
+-- Companion improvements for fighters hired through [Персонажи] Хип в ангаре.
+--
+-- Scope: ONLY guards owned by hip_hangar_hire (squads hip_guard_stalker_0..4).
+-- Other companions — GRA raid_guide_ / raid_evac_ commanders, axr followers,
+-- regular sim NPCs — are never touched. Detection uses the accessor exposed by
+-- hip_hangar_hire.guard_ids()/is_our_guard(), with a squad-section fallback.
+--
+-- Balance is FIXED by guard tier / purchased plate level; MCM only keeps the
+-- legacy option page and the message toggle. Purchased perks are never gated
+-- by the MCM master switch.
+--
+-- Idempotent: on_game_start re-reads MCM on every load, callbacks register once.
+-- No global is ever set to nil.
+
+local installed = false
+local shields = {}          -- [npc_id] = shield row
+local cfg = {}
+local tick = 0
+local last_notify = 0
+local TICK_MS = 1000
+
+-- ISG-style file logging: <game>\appdata\logs\hip_boost_log.txt via $logs$.
+local LOG_PATH = getFS():update_path("$logs$", "hip_boost_log.txt")
+local log_warned = false
+local log_banner_done = false
+
+local function truthy(v)
+	return v == true or v == 1 or v == "1" or v == "true" or v == "TRUE"
+end
+
+local function logging_on()
+	if ui_mcm and ui_mcm.get then
+		local ok, v = pcall(ui_mcm.get, "hip/boost/logging")
+		if ok and truthy(v) then return true end
+	end
+	if hip_hangar_mcm and hip_hangar_mcm.get_boost then
+		local ok, v = pcall(hip_hangar_mcm.get_boost, "logging")
+		if ok and truthy(v) then return true end
+	end
+	return false
+end
+
+local function append_log_line(body)
+	local stamp = ""
+	pcall(function() stamp = os.date("%Y-%m-%d %H:%M:%S") end)
+	local line = string.format("[%s][tg=%s][hip][boost] %s", stamp, tostring(time_global()), body)
+	local wrote = false
+	local ok, err = pcall(function()
+		local f = io.open(LOG_PATH, "a")
+		if not f then
+			error("io.open returned nil for " .. tostring(LOG_PATH))
+		end
+		f:write(line, "\n")
+		f:flush()
+		f:close()
+		wrote = true
+	end)
+	if not wrote and not log_warned then
+		log_warned = true
+		printf("[hip][boost] log open failed path=%s err=%s", tostring(LOG_PATH), tostring(err))
+	end
+	return wrote
+end
+
+local function ensure_log_banner()
+	if log_banner_done or not logging_on() then
+		return
+	end
+	log_banner_done = true
+	append_log_line("logging enabled path=" .. tostring(LOG_PATH))
+	printf("[hip][boost] logging enabled path=%s", tostring(LOG_PATH))
+end
+
+local function log(fmt, ...)
+	if not logging_on() then return end
+	ensure_log_banner()
+	local ok_msg, body = pcall(string.format, fmt, ...)
+	if not ok_msg then body = tostring(fmt) end
+	append_log_line(body)
+end
+
+-- Forwarder so the hire script can trace cargo rebalancing to the same file.
+function hip_hangar_log(fmt, ...)
+	log(fmt, ...)
+end
+
+local MCM_ID = "hip/boost"
+
+-- Kept only for legacy MCM values / the message toggle. None of the gameplay
+-- coefficients below are read from MCM any more.
+local DEFAULTS = {
+	master       = false,
+	regen        = false,
+	regen_rate   = 2,
+	regen_delay  = 3,
+	rank         = false,
+	rank_damage  = 5,
+	plate        = false,
+	plate_strong = 1.0,
+	plate_absorb = 40,
+	plate_repair = 0.01,
+	plate_msg    = false,
+	plate_1      = "kevlar",
+	plate_2      = "plates",
+	plate_3      = "ceramic",
+	plate_4      = "polymer_up",
+}
+
+local BOOL_KEYS = { master = true, regen = true, rank = true, plate = true, plate_msg = true }
+local NUM_KEYS = {
+	regen_rate = true, regen_delay = true, rank_damage = true,
+	plate_strong = true, plate_absorb = true, plate_repair = true,
+}
+
+local function refresh_cfg()
+	for k, def in pairs(DEFAULTS) do
+		local v = nil
+		if ui_mcm and ui_mcm.get then
+			local ok, got = pcall(ui_mcm.get, MCM_ID .. "/" .. k)
+			if ok then v = got end
+		end
+		if v == nil then
+			cfg[k] = def
+		elseif BOOL_KEYS[k] then
+			cfg[k] = (v == true or v == 1)
+		elseif NUM_KEYS[k] then
+			cfg[k] = tonumber(v) or def
+		else
+			cfg[k] = tostring(v)
+		end
+	end
+end
+
+-- Fixed balance -----------------------------------------------------------
+-- Max HP multiplier: 1.25 / 1.50 / 1.75 / 2.00 / 2.25 for guard tiers 0..4.
+-- Damage bonus from purchased ammo: 10 / 15 / 20 / 25 / 30 percent.
+local function hp_mult_for(g)
+	g = math.max(0, math.min(4, tonumber(g) or 0))
+	return 1.25 + 0.25 * g
+end
+
+local function damage_bonus_for(g)
+	g = math.max(0, math.min(4, tonumber(g) or 0))
+	return 0.10 + 0.05 * g
+end
+
+local REGEN_RATE = 0.02      -- 2% of max health per second
+local REGEN_DELAY = 3.0      -- seconds after the last hit
+local PLATE_REPAIR = 0.01    -- condition points per second
+
+-- Plate level is chosen in the hire dialog, independent of guard tier.
+local PLATE_BY_LEVEL = {
+	[1] = "kevlar",
+	[2] = "plates",
+	[3] = "ceramic",
+	[4] = "polymer_up",
+}
+local PLATE_CAP = {
+	kevlar = 1.0, plates = 1.4, ceramic = 1.8, polymer_up = 2.2,
+}
+local PLATE_ABSORB = {
+	kevlar = 40, plates = 50, ceramic = 60, polymer_up = 70,
+}
+
+-- Only head/neck are left uncovered (bone ids from grok_bo.script):
+-- 14 neck, 15 head, 16/17 eyes, 18 eyelid, 19 jaw. Everything else counts as
+-- a body hit so the plate always wears when the companion is shot.
+local HEAD_BONES = {
+	[14] = true, [15] = true, [16] = true, [17] = true,
+	[18] = true, [19] = true,
+}
+
+local function body_hit(bone_id)
+	if bone_id == nil or bone_id == 65535 then
+		return false
+	end
+	return not HEAD_BONES[bone_id]
+end
+
+-- Read-only balance snapshot for other scripts (dialog preview / HUD icons).
+function hip_boost_tier_stats(g)
+	local n = math.max(0, math.min(4, tonumber(g) or 0))
+	return {
+		hp_mult = hp_mult_for(n),
+		damage = damage_bonus_for(n) * 100,
+		regen_rate = REGEN_RATE * 100,
+		regen_delay = REGEN_DELAY,
+		plate_repair = PLATE_REPAIR,
+	}
+end
+
+function hip_boost_plate_info(level)
+	local n = math.floor(tonumber(level) or 0)
+	local name = PLATE_BY_LEVEL[n]
+	if not name then return nil end
+	return {
+		level = n,
+		name = name,
+		cap = PLATE_CAP[name],
+		absorb = PLATE_ABSORB[name],
+	}
+end
+
+-- Live perks of the first hired guard, for HUD indicators (read-only).
+function hip_boost_status()
+	local boosts = contract_boosts and contract_boosts() or { plate = false, regen = false, ammo = false }
+	local out = {
+		active = false,
+		plate = boosts.plate and true or false,
+		plate_level = tonumber(boosts.plate_level) or 0,
+		regen = boosts.regen and true or false,
+		ammo = boosts.ammo and true or false,
+		cond = 0, max = 0, broken = false,
+	}
+	for _, row in pairs(shields) do
+		if type(row) == "table" then
+			out.active = true
+			out.cond = tonumber(row.cond) or 0
+			out.max = tonumber(row.max) or 0
+			out.broken = row.broken and true or false
+			break
+		end
+	end
+	return out
+end
+
+local function contract_boosts()
+	local mod = hip_hangar_hire
+	if type(mod) == "table" and type(mod.contract_boosts) == "function" then
+		local ok, row = pcall(mod.contract_boosts)
+		if ok and type(row) == "table" then
+			return row
+		end
+	end
+	return { plate = false, plate_level = 0, regen = false, ammo = false }
+end
+
+local function guard_tier()
+	local mod = hip_hangar_hire
+	if type(mod) == "table" and type(mod.contract_guard_tier) == "function" then
+		local ok, g = pcall(mod.contract_guard_tier)
+		if ok and type(g) == "number" then
+			return math.max(0, math.min(4, g))
+		end
+	end
+	return 0
+end
+
+local function plate_for_boost(boosts)
+	if not boosts.plate then return "none" end
+	return PLATE_BY_LEVEL[math.floor(tonumber(boosts.plate_level) or 0)] or "none"
+end
+
+-- Definitive source: the hire script's own squad membership.
+local function has_accessor()
+	local mod = hip_hangar_hire
+	return type(mod) == "table" and type(mod.guard_ids) == "function"
+end
+
+local function guard_ids()
+	if has_accessor() then
+		local ok, ids = pcall(hip_hangar_hire.guard_ids)
+		if ok and type(ids) == "table" then return ids end
+	end
+	return {}
+end
+
+local function is_our_guard(npc)
+	if not (npc and npc.id) then return false end
+	local id = npc:id()
+	if not id or id == AC_ID then return false end
+	if has_accessor() then
+		for _, gid in ipairs(guard_ids()) do
+			if gid == id then return true end
+		end
+		return false
+	end
+	local ok, squad = pcall(function()
+		return get_object_squad and get_object_squad(npc) or nil
+	end)
+	if ok and squad and squad.section_name then
+		local ok2, sec = pcall(function() return squad:section_name() end)
+		if ok2 and type(sec) == "string" and string.sub(sec, 1, 18) == "hip_guard_stalker_" then
+			return true
+		end
+	end
+	return false
+end
+
+local function notify(text_id, force)
+	local ok, text = pcall(game.translate_string, text_id)
+	if not ok or not text or text == "" then return end
+	local now = time_global()
+	if not force and (now - last_notify) < 2500 then return end
+	last_notify = now
+	if actor_menu and actor_menu.set_msg then
+		pcall(function() actor_menu.set_msg(1, text, 4) end)
+	elseif news_manager and news_manager.send_tip and db and db.actor then
+		pcall(function()
+			news_manager.send_tip(db.actor, text, nil, "swiss_knife", 5000)
+		end)
+	end
+end
+
+-- Apply the increased max HP exactly once per guard / tier.
+local function apply_max_hp(npc, row)
+	if not row or row.hp_applied or not row.base_max then return end
+	pcall(function()
+		npc:set_max_health(row.base_max * row.hp_mult)
+		row.hp_applied = true
+	end)
+end
+
+local function ensure_shield(npc)
+	if not (npc and npc.id) then return nil end
+	local id = npc:id()
+	if not id then return nil end
+	local boosts = contract_boosts()
+	local r = guard_tier()
+	local ptype = plate_for_boost(boosts)
+	local maxc = PLATE_CAP[ptype] or 0
+	local row = shields[id]
+
+	if not row then
+		local base_max
+		pcall(function()
+			if npc.get_max_health then base_max = npc:get_max_health() end
+		end)
+		row = {
+			cond = maxc, max = maxc, type = ptype, last_hit = 0,
+			rank = r, broken = false,
+			base_max = base_max, hp_mult = hp_mult_for(r), hp_applied = false,
+		}
+		shields[id] = row
+	elseif row.rank ~= r or row.type ~= ptype or row.max ~= maxc then
+		row.rank = r
+		row.type = ptype
+		row.max = maxc
+		row.cond = maxc
+		row.broken = false
+		row.hp_mult = hp_mult_for(r)
+		row.hp_applied = false
+	end
+	if not row.base_max then
+		pcall(function()
+			if npc.get_max_health then row.base_max = npc:get_max_health() end
+		end)
+	end
+
+	apply_max_hp(npc, row)
+	return row
+end
+
+-- GBO calls this with the damage it is about to write into health.
+local function absorb_plate(npc, s_hit, bone_id, power)
+	if type(power) ~= "number" then return power end
+	if not is_our_guard(npc) then return power end
+	local boosts = contract_boosts()
+	local row = ensure_shield(npc)
+	if not row then return power end
+	if not (boosts.plate and row.type ~= "none" and row.cond > 0) then return power end
+	if not s_hit or s_hit.type ~= hit.fire_wound or not body_hit(bone_id) then return power end
+	local orig_power = power
+	local absorb = math.max(5, math.min(95, PLATE_ABSORB[row.type] or 0)) / 100
+	power = orig_power * (1 - absorb)
+	local loss = 0.15 + math.min(0.35, orig_power * 0.8)
+	row.cond = math.max(0, row.cond - loss)
+	log("plate absorbed: absorb=%s%% loss=%.3f cond %.3f -> %.3f",
+		tostring(absorb * 100), loss, row.cond + loss, row.cond)
+	if cfg.plate_msg then notify("st_hip_boost_absorb", false) end
+	if row.cond <= 0.001 and not row.broken then
+		row.broken = true
+		if cfg.plate_msg then notify("st_hip_boost_break", true) end
+	end
+	return power
+end
+
+-- Recompile grok's hit method with the plate list in front of set_health_ex.
+-- Stops if those two lines move. Never nils a global.
+local function install_gbo_plate()
+	if _G.gbo_plate_inject_failed then return end
+	if not (grok_bo and type(grok_bo.npc_on_before_hit) == "function") then return end
+	if _G.gbo_plate_wrapped and grok_bo.npc_on_before_hit == _G.gbo_plate_wrapped then return end
+
+	local orig = grok_bo.npc_on_before_hit
+	local info = debug.getinfo(orig, "S")
+	if not info or info.what ~= "Lua" or not info.linedefined or info.linedefined < 1 then
+		_G.gbo_plate_inject_failed = true
+		printf("![plate] grok inject: health lines moved, left original")
+		return
+	end
+
+	local function add_path(list, p)
+		if type(p) == "string" and p ~= "" then list[#list + 1] = p end
+	end
+	local paths = {}
+	local src = info.source or ""
+	if src:sub(1, 1) == "@" then src = src:sub(2) end
+	add_path(paths, src)
+	add_path(paths, src:gsub("/", "\\"))
+	add_path(paths, src:gsub("\\", "/"))
+	if getFS then
+		local ok, p = pcall(function()
+			return getFS():update_path("$game_scripts$", "grok_bo.script")
+		end)
+		if ok then
+			add_path(paths, p)
+			if type(p) == "string" then add_path(paths, p:gsub("/", "\\")) end
+		end
+	end
+
+	local fh = nil
+	for i = 1, #paths do
+		fh = io.open(paths[i], "rb")
+		if fh then break end
+	end
+	if not fh then
+		if not _G.gbo_plate_read_logged then
+			_G.gbo_plate_read_logged = true
+			printf("![plate] grok inject: cannot read %s", tostring(paths[1]))
+		end
+		return
+	end
+	local text = fh:read("*a") or ""
+	fh:close()
+
+	local lines = {}
+	local line_no = 1
+	local at = 1
+	local n = #text
+	while at <= n + 1 do
+		local nl = text:find("\n", at, true)
+		local stop = nl and (nl - 1) or n
+		local line = text:sub(at, stop)
+		if line:sub(-1) == "\r" then line = line:sub(1, -2) end
+		if line_no >= info.linedefined and line_no <= info.lastlinedefined then
+			lines[#lines + 1] = line
+		end
+		if not nl or line_no >= info.lastlinedefined then break end
+		at = nl + 1
+		line_no = line_no + 1
+	end
+	local body = table.concat(lines, "\n")
+
+	local sig = "function npc_on_before_hit(npc,shit,bone_id)"
+	local anchor_life = "life_remove = npc.health - shit.power"
+	local anchor_set = "npc:set_health_ex(life_remove)"
+	if not body:find(sig, 1, true) or not body:find(anchor_life, 1, true) or not body:find(anchor_set, 1, true) then
+		_G.gbo_plate_inject_failed = true
+		printf("![plate] grok inject: health lines moved, left original")
+		return
+	end
+
+	local function splice(src_body, anchor, insert, after)
+		local i = src_body:find(anchor, 1, true)
+		if not i then return nil end
+		if after then
+			local j = i + #anchor
+			return src_body:sub(1, j) .. insert .. src_body:sub(j + 1)
+		end
+		return src_body:sub(1, i - 1) .. insert .. src_body:sub(i)
+	end
+
+	body = splice(body, sig, "\n\tlocal gbo_plate_bone = bone_id\n\tlocal gbo_nid = 0\n\tpcall(function() gbo_nid = npc:id() end)\n\t_G.gbo_hit_done = _G.gbo_hit_done or {}\n\tif gbo_nid ~= 0 then _G.gbo_hit_done[gbo_nid] = false end\n\tpcall(function() shit.gbo_done = false end)\n", true)
+	body = body and splice(body, anchor_life, "\tdo\n\t\tlocal scales = _G.gbo_health_scale\n\t\tif scales then\n\t\t\tfor gbo_i = 1, #scales do\n\t\t\t\tlocal gbo_fn = scales[gbo_i]\n\t\t\t\tif type(gbo_fn) == \"function\" then\n\t\t\t\t\tlocal gbo_ok, gbo_scaled = pcall(gbo_fn, npc, shit, gbo_plate_bone, shit.power)\n\t\t\t\t\tif gbo_ok and type(gbo_scaled) == \"number\" then\n\t\t\t\t\t\tshit.power = gbo_scaled\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\tend\n\t\tend\n\tend\n", false)
+	body = body and splice(body, anchor_set, "\n\tpcall(function() shit.gbo_done = true end)\n\tif gbo_nid ~= 0 then _G.gbo_hit_done[gbo_nid] = true end", true)
+	if not body then
+		_G.gbo_plate_inject_failed = true
+		printf("![plate] grok inject: health lines moved, left original")
+		return
+	end
+
+	local chunk, err = loadstring(body)
+	if not chunk then
+		_G.gbo_plate_inject_failed = true
+		printf("![plate] grok inject: %s", tostring(err))
+		return
+	end
+	local env = getfenv(orig)
+	setfenv(chunk, env)
+	chunk()
+	local wrapped = env.npc_on_before_hit
+	if type(wrapped) ~= "function" or wrapped == orig then
+		_G.gbo_plate_inject_failed = true
+		printf("![plate] grok inject: health lines moved, left original")
+		return
+	end
+	grok_bo.npc_on_before_hit = wrapped
+
+	local function upv(fn, name)
+		local i = 1
+		while true do
+			local n, v = debug.getupvalue(fn, i)
+			if not n then return nil end
+			if n == name then return v end
+			i = i + 1
+		end
+	end
+	local set = axr_main and axr_main.callback_set
+	if type(set) == "function" then
+		local intercepts = upv(set, "intercepts")
+		local order = upv(set, "callback_order")
+		local cons = upv(set, "callback_constraints")
+		local list = intercepts and intercepts.npc_on_before_hit
+		if list and list[orig] then
+			list[wrapped] = list[orig]
+			list[orig] = nil
+			local o = order and order.npc_on_before_hit
+			if o then
+				o[wrapped] = o[orig]
+				o[orig] = nil
+			end
+			local c = cons and cons.npc_on_before_hit
+			if c then
+				c[wrapped] = c[orig]
+				c[orig] = nil
+			end
+		end
+	end
+
+	_G.gbo_plate_wrapped = wrapped
+	printf("[plate] grok inject: health scale installed")
+end
+
+local function register_gbo_scale()
+	_G.gbo_health_scale = _G.gbo_health_scale or {}
+	if _G.gbo_health_scale.hip then return end
+	_G.gbo_health_scale.hip = true
+	_G.gbo_health_scale[#_G.gbo_health_scale + 1] = function(npc, s_hit, bone_id, power)
+		return absorb_plate(npc, s_hit, bone_id, power)
+	end
+end
+
+-- The verified NPC hit callback in this build is
+--   npc_on_before_hit(npc, s_hit, bone_id, flags)
+-- s_hit.power is mutable; s_hit.draftsman is the attacker.
+function npc_on_before_hit(npc, s_hit, bone_id, flags)
+	if not (db and db.actor) then return end
+	if not (s_hit and type(s_hit) == "table") then return end
+	local boosts = contract_boosts()
+	local npc_id = npc and npc.id and npc:id() or -1
+	log("hit id=%s type=%s bone=%s power=%s plate=%s",
+		tostring(npc_id), tostring(s_hit.type), tostring(bone_id),
+		tostring(s_hit.power), tostring(boosts.plate))
+
+	local attacker = s_hit.draftsman
+	if boosts.ammo and attacker and attacker.id and is_our_guard(attacker) then
+		local bonus = damage_bonus_for(guard_tier())
+		if bonus > 0 and type(s_hit.power) == "number" then
+			s_hit.power = s_hit.power * (1 + bonus)
+		end
+	end
+
+	if not is_our_guard(npc) then
+		log("hit ignored: not our guard")
+		return
+	end
+	local row = ensure_shield(npc)
+	if not row then
+		log("hit ignored: no shield row")
+		return
+	end
+	row.last_hit = time_global()
+	log("guard hit: type=%s bone=%s row.type=%s cond=%s max=%s",
+		tostring(s_hit.type), tostring(bone_id), tostring(row.type),
+		tostring(row.cond), tostring(row.max))
+
+	local gbo_done = s_hit.gbo_done
+	if not gbo_done and _G.gbo_hit_done and npc_id ~= 0 and _G.gbo_hit_done[npc_id] then
+		gbo_done = true
+	end
+	if gbo_done then
+		log("plate skipped: gbo already applied")
+		return
+	end
+
+	if not (boosts.plate and row.type ~= "none" and row.cond > 0) then
+		log("hit ignored: plate gate")
+		return
+	end
+	if s_hit.type ~= hit.fire_wound or not body_hit(bone_id) then
+		log("hit ignored: type/bone gate")
+		return
+	end
+	if type(s_hit.power) ~= "number" then
+		log("hit ignored: power not a number")
+		return
+	end
+
+	s_hit.power = absorb_plate(npc, s_hit, bone_id, s_hit.power)
+end
+
+local function on_update()
+	if not (db and db.actor) then return end
+	local now = time_global()
+	if tick > now then return end
+	tick = now + TICK_MS
+	ensure_log_banner()
+	local dt = 1.0
+	local boosts = contract_boosts()
+
+	for _, id in ipairs(guard_ids()) do
+		local npc = level.object_by_id(id)
+		if npc then
+			local row = ensure_shield(npc)
+			local ok_alive, alive = pcall(function() return npc:alive() end)
+			if ok_alive and alive then
+				local since = (now - (row.last_hit or 0)) / 1000
+				if boosts.regen and since >= REGEN_DELAY then
+					local ok_hp, hp = pcall(function() return npc.health end)
+					if ok_hp and type(hp) == "number" and hp > 0 and hp < 1 then
+						pcall(function()
+							npc:set_health_ex(math.min(1, hp + REGEN_RATE * dt))
+						end)
+					end
+				end
+				if boosts.plate and row.type ~= "none" and row.cond < row.max and since >= REGEN_DELAY then
+					row.cond = math.min(row.max, row.cond + PLATE_REPAIR * dt)
+					if row.cond > 0.001 then row.broken = false end
+				end
+			end
+		end
+	end
+
+	-- Forget rows for guards that have been released/despawned. Table fields,
+	-- not globals, so nil here is safe.
+	for id, _ in pairs(shields) do
+		local go = level.object_by_id(id)
+		local se = go or (alife_object and alife_object(id) or nil)
+		if not se then shields[id] = nil end
+	end
+end
+
+local function save_state(mdata)
+	mdata.hip_hangar_companion_boost = { shields = shields }
+end
+
+local function load_state(mdata)
+	shields = {}
+	local saved = mdata and mdata.hip_hangar_companion_boost
+	if type(saved) == "table" and type(saved.shields) == "table" then
+		for id, row in pairs(saved.shields) do
+			if type(row) == "table" then
+				shields[tonumber(id) or id] = {
+					cond = tonumber(row.cond) or 0,
+					max = tonumber(row.max) or 0,
+					type = row.type or "none",
+					last_hit = 0,
+					rank = tonumber(row.rank) or 0,
+					broken = row.broken and true or false,
+					base_max = tonumber(row.base_max) or nil,
+					hp_mult = tonumber(row.hp_mult) or hp_mult_for(tonumber(row.rank) or 0),
+					-- reapply the multiplier on the next update after a load
+					hp_applied = false,
+					-- keep legacy saves working: derive level from the type name
+					plate_level = tonumber(row.plate_level) or nil,
+				}
+			end
+		end
+	end
+	tick = 0
+end
+
+function on_game_start()
+	refresh_cfg()
+	log_banner_done = false
+	ensure_log_banner()
+	install_gbo_plate()
+	register_gbo_scale()
+	if installed then return end
+	installed = true
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("actor_on_update", on_update)
+	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+	RegisterScriptCallback("on_option_change", refresh_cfg)
+end
+
+install_gbo_plate()
+register_gbo_scale()

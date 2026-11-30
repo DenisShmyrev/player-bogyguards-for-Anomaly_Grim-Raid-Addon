@@ -1,0 +1,518 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<string_table>
+	<string id="st_hip_hangar_name">
+		<text>Hip</text>
+	</string>
+	<string id="st_hip_hangar_bio">
+		<text>Sitting on a stool in the Radar hangar.</text>
+	</string>
+	<string id="hip_hangar_greet_0">
+		<text>Hey.</text>
+	</string>
+	<string id="hip_hangar_ask_who">
+		<text>Who are you?</text>
+	</string>
+	<string id="hip_hangar_intro_who">
+		<text>I provide escort services. But I have only just arrived here, so it takes time to process the paperwork. I think by the time you become %s it will be ready. And %s for full access to my services.</text>
+	</string>
+	<string id="hip_hangar_contact_offer">
+		<text>Unlock access to services  - 15 000 RU</text>
+	</string>
+	<string id="hip_hangar_contact_done">
+		<text>Access unlocked. You can hire guards now.</text>
+	</string>
+	<string id="hip_hangar_one">
+		<text>One</text>
+	</string>
+	<string id="hip_hangar_two">
+		<text>Two</text>
+	</string>
+	<string id="hip_hangar_one_0">
+		<text>Rookie, 5000 RU</text>
+	</string>
+	<string id="hip_hangar_one_1">
+		<text>Experienced, 10000 RU</text>
+	</string>
+	<string id="hip_hangar_one_2">
+		<text>Hardened, 18000 RU</text>
+	</string>
+	<string id="hip_hangar_one_3">
+		<text>Veteran, 30000 RU</text>
+	</string>
+	<string id="hip_hangar_one_4">
+		<text>Master, 50000 RU</text>
+	</string>
+	<string id="hip_hangar_two_0">
+		<text>Rookie, 10000 RU</text>
+	</string>
+	<string id="hip_hangar_two_1">
+		<text>Experienced, 20000 RU</text>
+	</string>
+	<string id="hip_hangar_two_2">
+		<text>Hardened, 36000 RU</text>
+	</string>
+	<string id="hip_hangar_two_3">
+		<text>Veteran, 60000 RU</text>
+	</string>
+	<string id="hip_hangar_two_4">
+		<text>Master, 100000 RU</text>
+	</string>
+	<string id="hip_hangar_carry">
+		<text>Haul their gear to the box, 4000 RU</text>
+	</string>
+	<string id="hip_hangar_carry_no">
+		<text>No</text>
+	</string>
+	<string id="hip_hangar_left_raid">
+		<text>What you gave the escort stayed in the raid.</text>
+	</string>
+	<string id="hip_hangar_escort_lost">
+		<text>The escort did not make it. What you handed them is lost.</text>
+	</string>
+	<string id="hip_hangar_prices">
+		<text>View rates</text>
+	</string>
+	<string id="hip_hangar_prices_list_core">
+		<text>Base rate per guard:\n1. Rookie  - %c[d_orange]8 000%c[default]\n2. Experienced  - %c[d_orange]15 000%c[default]\n3. Hardened  - %c[d_orange]25 000%c[default]\n4. Veteran  - %c[d_orange]40 000%c[default]\n5. Master  - %c[d_orange]60 000%c[default]\n \nPrice depends on the gap between your rank and the guard&apos;s: one tier below  - 15% off; same tier  - list price; one tier above  - 50% markup; two tiers or more  - not available.\n \nYou can hire one or two guards of the same tier. They spawn beside you in the raid.\n \nLoot carry: rookie  - %c[d_orange]4 000%c[default] RU; experienced  - %c[d_orange]6 000%c[default]; hardened  - %c[d_orange]8 000%c[default]; veteran  - %c[d_orange]12 000%c[default]; master  - %c[d_orange]16 000%c[default] RU. A box replaces guard pockets; artefacts are not accepted. After a live exit, loot goes to the green reward box. Without carry, anything given to guards is lost on exit. Death before exit voids the contract and cargo.\n \nAs your rank rises  - optional paid services:</text>
+	</string>
+	<string id="hip_hangar_remind">
+		<text>Remind me what I have going?</text>
+	</string>
+	<string id="hip_hangar_want">
+		<text>I want to hire guards.</text>
+	</string>
+	<string id="hip_hangar_cancel">
+		<text>You know, I changed my mind</text>
+	</string>
+	<string id="hip_hangar_yes">
+		<text>Yes</text>
+	</string>
+	<string id="hip_hangar_rank_0">
+		<text>rookie</text>
+	</string>
+	<string id="hip_hangar_rank_1">
+		<text>experienced</text>
+	</string>
+	<string id="hip_hangar_rank_2">
+		<text>hardened</text>
+	</string>
+	<string id="hip_hangar_rank_3">
+		<text>veteran</text>
+	</string>
+	<string id="hip_hangar_rank_4">
+		<text>master</text>
+	</string>
+	<string id="hip_hangar_summary_head">
+		<text>Our total:</text>
+	</string>
+	<string id="hip_hangar_summary_one">
+		<text>One guard</text>
+	</string>
+	<string id="hip_hangar_summary_two">
+		<text>Two guards</text>
+	</string>
+	<string id="hip_hangar_summary_carry">
+		<text>Hauling gear</text>
+	</string>
+	<string id="hip_hangar_summary_nocarry">
+		<text>Without a haul</text>
+	</string>
+	<string id="hip_hangar_summary_total">
+		<text>Total</text>
+	</string>
+	<string id="hip_hangar_summary_ask">
+		<text>Is that right?</text>
+	</string>
+	<string id="hip_hangar_deal_carry">
+		<text>Deal. I took the money. They will appear beside you in the raid. Put the cargo in their box: after you return to base I will unload it into the green one.</text>
+	</string>
+	<string id="hip_hangar_deal_plain">
+		<text>Deal. I took the money. They will appear beside you in the raid. Whatever you hand them on the way will vanish on exit.</text>
+	</string>
+	<string id="hip_hangar_status_head">
+		<text>Right now you have:</text>
+	</string>
+	<string id="hip_hangar_status_paid">
+		<text>Paid</text>
+	</string>
+	<string id="hip_hangar_status_cargo">
+		<text>Box limit</text>
+	</string>
+	<string id="hip_hangar_status_pending">
+		<text>The cargo is still on the way to base; it will be in the green box soon.</text>
+	</string>
+	<string id="hip_hangar_cargo_heavy">
+		<text>That does not fit in the box.</text>
+	</string>
+	<string id="hip_hangar_cargo_arty">
+		<text>Artefacts are not accepted.</text>
+	</string>
+	<string id="hip_hangar_count_prompt">
+		<text>One or two?</text>
+	</string>
+	<string id="hip_hangar_rank_prompt">
+		<text>Which rank?</text>
+	</string>
+	<string id="hip_hangar_carry_prompt_head">
+		<text>Need a loot box? Carry costs another</text>
+	</string>
+	<string id="hip_hangar_carry_yes">
+		<text>Yes, with carry</text>
+	</string>
+	<string id="hip_hangar_rank_blocked">
+		<text>Too strong for you right now</text>
+	</string>
+	<string id="hip_hangar_boost_prompt">
+		<text>Want to upgrade these guards for this raid?</text>
+	</string>
+	<string id="hip_hangar_boost_plate_offer">
+		<text>Armor plates</text>
+	</string>
+	<string id="hip_hangar_boost_regen_offer">
+		<text>Medicine</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_offer">
+		<text>Ammo</text>
+	</string>
+	<string id="hip_hangar_boost_plate_no">
+		<text>No plates</text>
+	</string>
+	<string id="hip_hangar_boost_regen_no">
+		<text>No medicine</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_no">
+		<text>No ammo boost</text>
+	</string>
+	<string id="hip_hangar_boost_done">
+		<text>On to the summary</text>
+	</string>
+	<string id="hip_hangar_summary_plate">
+		<text>Armour plates</text>
+	</string>
+	<string id="hip_hangar_summary_regen">
+		<text>Field medicine</text>
+	</string>
+	<string id="hip_hangar_summary_ammo">
+		<text>Ammo boost</text>
+	</string>
+	<string id="hip_hangar_menu">
+		<text>Anything else?</text>
+	</string>
+
+	<string id="ui_mcm_menu_hip">
+		<text>Hip</text>
+	</string>
+	<string id="ui_mcm_menu_hip_hire">
+		<text>Hangar hire</text>
+	</string>
+	<string id="ui_mcm_menu_hip_boost">
+		<text>Companion boosts</text>
+	</string>
+	<string id="ui_mcm_menu_hiphangar">
+		<text>Hip: hangar hire</text>
+	</string>
+	<string id="ui_mcm_hiphangar_title">
+		<text>Hip: hangar hire</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug">
+		<text>Debug line at Hip</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_mode">
+		<text>DEBUG mode</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_mode_desc">
+		<text>What the single DEBUG dialog line does.</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_desc">
+		<text>One DEBUG line at Hip. Mode below: grant trainee / experienced / professional / veteran / legend rank (for testing upgrades), or unlock access immediately without rank or fee. Off by default.</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_rank">
+		<text>Grant trainee rank</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_access">
+		<text>Unlock access (no rank)</text>
+	</string>
+
+	<string id="hip_hangar_debug_offer_rank">
+		<text>DEBUG: grant trainee rank</text>
+	</string>
+	<string id="hip_hangar_debug_offer_access">
+		<text>DEBUG: unlock access (no rank)</text>
+	</string>
+	<string id="hip_hangar_debug_rank_done">
+		<text>Done. Trainee rank  - you can pay for access as usual.</text>
+	</string>
+	<string id="hip_hangar_debug_access_done">
+		<text>Done. Access unlocked without payment.</text>
+	</string>
+	<string id="hip_hangar_boost_intro_plate_head">
+		<text>Do you want to upgrade the escort for this raid?\nFirst up...\nArmor plates:</text>
+	</string>
+	<string id="hip_hangar_boost_plate_line">
+		<text>%s, lv.%d - absorbs %d%%, capacity %.1f - %s</text>
+	</string>
+	<string id="hip_hangar_boost_plate_note">
+		<text>Head and non-bullet damage are not covered by the plate.</text>
+	</string>
+	<string id="hip_hangar_boost_plate_1">
+		<text>kevlar</text>
+	</string>
+	<string id="hip_hangar_boost_plate_2">
+		<text>steel</text>
+	</string>
+	<string id="hip_hangar_boost_plate_3">
+		<text>ceramic</text>
+	</string>
+	<string id="hip_hangar_boost_plate_4">
+		<text>polymer</text>
+	</string>
+	<string id="hip_hangar_boost_intro_med_head">
+		<text>Next up...</text>
+	</string>
+	<string id="hip_hangar_boost_med_line">
+		<text>Medicine - regenerates in combat: %.0f%%/s, %.0f s delay, max HP x%.2f - %s</text>
+	</string>
+	<string id="hip_hangar_boost_med_yes">
+		<text>Take it</text>
+	</string>
+	<string id="hip_hangar_boost_med_no">
+		<text>No medicine</text>
+	</string>
+	<string id="hip_hangar_boost_intro_ammo_head">
+		<text>Last but not least...</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_line">
+		<text>Ammo - more damage - %s</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_yes">
+		<text>Sure</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_exp">
+		<text>Grant Experienced rank</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_pro">
+		<text>Grant Professional rank</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_vet">
+		<text>Grant Veteran rank (all upgrades)</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_leg">
+		<text>Grant Legend rank</text>
+	</string>
+	<string id="hip_hangar_debug_offer_exp">
+		<text>DEBUG: grant Experienced rank</text>
+	</string>
+	<string id="hip_hangar_debug_offer_pro">
+		<text>DEBUG: grant Professional rank</text>
+	</string>
+	<string id="hip_hangar_debug_offer_vet">
+		<text>DEBUG: grant Veteran rank</text>
+	</string>
+	<string id="hip_hangar_debug_offer_leg">
+		<text>DEBUG: grant Legend rank</text>
+	</string>
+	<string id="hip_hangar_debug_exp_done">
+		<text>Done. Experienced rank - plates unlocked.</text>
+	</string>
+	<string id="hip_hangar_debug_pro_done">
+		<text>Done. Professional rank - plates and medicine unlocked.</text>
+	</string>
+	<string id="hip_hangar_debug_vet_done">
+		<text>Done. Veteran rank - all three upgrades unlocked.</text>
+	</string>
+	<string id="hip_hangar_debug_leg_done">
+		<text>Done. Legend rank - all three upgrades unlocked.</text>
+	</string>
+	<string id="hip_hangar_contact_rank_name">
+		<text>trainee</text>
+	</string>
+	<string id="hip_hangar_price_plate_level">
+		<text>%s - absorbs %d%% of bullet damage - %s</text>
+	</string>
+	<string id="hip_hangar_price_regen">
+		<text>regenerates in combat: 2%% of max HP per second, 3 s delay after a hit - %s</text>
+	</string>
+	<string id="hip_hangar_price_ammo">
+		<text>more damage - %s</text>
+	</string>
+	<string id="hip_hangar_prices_bonus_note">
+		<text>Medicine is what restores health.</text>
+	</string>
+	<string id="hip_hangar_boost_plate_no_plain">
+		<text>No plates</text>
+	</string>
+	<string id="hip_hangar_guard_stats_head">
+		<text>Companion stats:</text>
+	</string>
+	<string id="hip_hangar_guard_stats_tier">
+		<text>Guard tier: %d (%s)</text>
+	</string>
+	<string id="hip_hangar_guard_stats_hp">
+		<text>Current HP: %d%%</text>
+	</string>
+	<string id="hip_hangar_guard_stats_maxhp">
+		<text>Maximum HP: x%.2f</text>
+	</string>
+	<string id="hip_hangar_guard_stats_plate">
+		<text>Armor plate (%s, %d%%) / durability (%d%%)</text>
+	</string>
+	<string id="hip_hangar_guard_stats_broken">
+		<text>Plate broken - no absorption until it repairs.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_intact">
+		<text>Plate intact.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_regen">
+		<text>Medicine: regenerates 2%/s after 3 s without hits.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_damage">
+		<text>Ammo: damage +%d%%.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_note">
+		<text>Gear is locked: outfit and weapon cannot be changed.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_close">
+		<text>Got it</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_rank">
+		<text>Trainee</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_exp">
+		<text>Experienced</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_pro">
+		<text>Professional</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_vet">
+		<text>Veteran</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_leg">
+		<text>Legend</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_access">
+		<text>Unlock access</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_none">
+		<text>none</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_kevlar">
+		<text>kevlar</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_plates">
+		<text>steel</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_ceramic">
+		<text>ceramic</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_polymer_up">
+		<text>polymer</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_none">
+		<text>none</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_kevlar">
+		<text>kevlar</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_plates">
+		<text>steel</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_ceramic">
+		<text>ceramic</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_polymer_up">
+		<text>polymer</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_none">
+		<text>none</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_kevlar">
+		<text>kevlar</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_plates">
+		<text>steel</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_ceramic">
+		<text>ceramic</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_polymer_up">
+		<text>polymer</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_none">
+		<text>none</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_kevlar">
+		<text>kevlar</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_plates">
+		<text>steel</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_ceramic">
+		<text>ceramic</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_polymer_up">
+		<text>polymer</text>
+	</string>
+	<string id="hip_hangar_guard_stats_ask">
+		<text>%c[120,200,255,255]Tell me how you are equipped.%c[default]</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug">
+		<text>Debug line at Hip</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode">
+		<text>DEBUG mode</text>
+	</string>
+	<string id="ui_mcm_hip_boost_master">
+		<text>Master enable: companion improvements</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen">
+		<text>Enable HP regeneration</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen_rate">
+		<text>HP regeneration rate (% per second)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen_delay">
+		<text>Regeneration delay after a hit (seconds)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_rank">
+		<text>Enable strength scaling by actor rank</text>
+	</string>
+	<string id="ui_mcm_hip_boost_rank_damage">
+		<text>Damage bonus per rank (%)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate">
+		<text>Enable armour plate shield</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_strong">
+		<text>Plate strength (condition multiplier)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_absorb">
+		<text>Plate absorption (base %)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_repair">
+		<text>Plate self-repair per second (condition)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_msg">
+		<text>Show plate messages</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1">
+		<text>Plate for boost rank 1 (trainee)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2">
+		<text>Plate for boost rank 2 (experienced / professional)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3">
+		<text>Plate for boost rank 3 (veteran / expert)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4">
+		<text>Plate for boost rank 4 (master / legend)</text>
+	</string>
+	<string id="ui_mcm_hipboost_logging">
+		<text>Log hits to hip_boost_log.txt</text>
+	</string>
+	<string id="ui_mcm_hip_boost_logging">
+		<text>Log hits to hip_boost_log.txt</text>
+	</string>
+	<string id="ui_mcm_hipboost_logging_desc">
+		<text>Write companion hit/cargo traces to appdata\logs\hip_boost_log.txt (next to xray_*.log), not the game root. Off by default.</text>
+	</string>
+</string_table>

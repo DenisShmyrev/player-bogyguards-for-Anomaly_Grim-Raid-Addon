@@ -1,0 +1,209 @@
+-- Informant / xr_bribe neutrality for hired Hip guards (not only AC_ID).
+-- Mirrors raid_event_*_ignore on the actor and xr_bribe.at_peace onto party members
+-- flagged by hip_hangar_hire.is_our_guard. Does not change LawfullEvilDev scripts.
+-- Idempotent on_game_start; no global is set to nil.
+
+local installed = false
+
+local HI = has_alife_info
+
+local AUTH_FACTIONS = { bandit = true, army = true }
+
+local function is_player_party(go)
+	if not go or not go.id then
+		return false
+	end
+	local id = go:id()
+	if id == AC_ID then
+		return true
+	end
+	if hip_hangar_hire and hip_hangar_hire.is_our_guard then
+		return hip_hangar_hire.is_our_guard(id)
+	end
+	return false
+end
+
+local function stalker_comm(obj)
+	if not obj then
+		return nil
+	end
+	local comm = nil
+	if obj.character_community then
+		local ok, c = pcall(function()
+			return obj:character_community()
+		end)
+		if ok and c then
+			comm = c
+		end
+	end
+	if not comm and get_object_squad then
+		local squad = get_object_squad(obj)
+		if squad and squad.player_id then
+			comm = squad.player_id
+		end
+	end
+	return comm
+end
+
+local function authorities_state()
+	if type(authorities_on_enemy_eval) ~= "function" then
+		return nil
+	end
+	local get_uv = (xrr_patch_common and xrr_patch_common.upvalue) or upvalue
+	if not get_uv then
+		return nil
+	end
+	return get_uv(authorities_on_enemy_eval, "state")
+end
+
+local function is_raid_home()
+	return raid_utils and level and level.name() == raid_utils.raid_home_level
+end
+
+local function war_on_comm(comm)
+	if not comm then
+		return false
+	end
+	local st = authorities_state()
+	if st and st.war_factions and st.war_factions[comm] then
+		return true
+	end
+	return false
+end
+
+local function player_neutral_to(comm)
+	local st = authorities_state()
+	if not st or not AUTH_FACTIONS[comm] then
+		return false
+	end
+	if st.war_factions and st.war_factions[comm] then
+		return false
+	end
+	if st.active and st.phase == "neutral_watch" then
+		return true
+	end
+	if st.active and st.ally_side == "bandit" and comm == "bandit" then
+		return true
+	end
+	if st.active and st.ally_side == "army" and comm == "army" then
+		return true
+	end
+	if st.ally_truce_level and level.name() == st.ally_truce_level and st.ally_truce_side == comm then
+		return true
+	end
+	return false
+end
+
+local function stalker_marked_hostile(obj)
+	if not obj or not IsStalker(obj) then
+		return false
+	end
+	if z_raid_ceasefire_hunters and z_raid_ceasefire_hunters.is_hostile_npc then
+		if z_raid_ceasefire_hunters.is_hostile_npc(obj) then
+			return true
+		end
+	end
+	return false
+end
+
+local function ceasefire_neutral_stalker(stalker)
+	if not (z_raid_ceasefire_outcome and z_raid_ceasefire_outcome.ceasefire_binding) then
+		return false
+	end
+	if not z_raid_ceasefire_outcome.ceasefire_binding() then
+		return false
+	end
+	if stalker_marked_hostile(stalker) then
+		return false
+	end
+	return true
+end
+
+-- stalker NPC evaluating a party member (actor or hip guard)
+local function apply_stalker_vs_party(stalker, flags)
+	local comm = stalker_comm(stalker)
+	if not comm or not IsStalker(stalker) then
+		return false
+	end
+
+	if HI("raid_event_" .. tostring(comm) .. "_ignore") then
+		if not war_on_comm(comm) then
+			flags.override = true
+			flags.result = false
+			return true
+		end
+	end
+
+	if war_on_comm(comm) then
+		if not is_raid_home() then
+			flags.override = true
+			flags.result = true
+			return true
+		end
+		return false
+	end
+
+	if player_neutral_to(comm) then
+		flags.override = true
+		flags.result = false
+		return true
+	end
+
+	if ceasefire_neutral_stalker(stalker) then
+		flags.override = true
+		flags.result = false
+		return true
+	end
+
+	return false
+end
+
+local function try_xr_bribe(obj, enemy, flags)
+	if not (xr_bribe and xr_bribe.at_peace) then
+		return false
+	end
+	local c_obj = character_community and character_community(obj) or stalker_comm(obj)
+	local c_en = character_community and character_community(enemy) or stalker_comm(enemy)
+	if not (c_obj and c_en) then
+		return false
+	end
+	local dist_sqr = enemy:position():distance_to_sqr(obj:position())
+	if xr_bribe.at_peace(c_obj, c_en, dist_sqr) then
+		flags.override = true
+		flags.result = false
+		return true
+	end
+	return false
+end
+
+local function hip_hangar_on_enemy_eval(obj, enemy, flags)
+	if not (obj and enemy and flags) then
+		return
+	end
+	if flags.override then
+		return
+	end
+
+	if IsStalker(obj) and is_player_party(enemy) then
+		if apply_stalker_vs_party(obj, flags) then
+			return
+		end
+		try_xr_bribe(obj, enemy, flags)
+		return
+	end
+
+	if is_player_party(obj) and IsStalker(enemy) then
+		if apply_stalker_vs_party(enemy, flags) then
+			return
+		end
+		try_xr_bribe(obj, enemy, flags)
+	end
+end
+
+function on_game_start()
+	if installed then
+		return
+	end
+	installed = true
+	RegisterScriptCallback("on_enemy_eval", hip_hangar_on_enemy_eval)
+end

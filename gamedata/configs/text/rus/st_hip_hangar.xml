@@ -1,0 +1,518 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="st_hip_hangar_name">
+		<text>Хип</text>
+	</string>
+	<string id="st_hip_hangar_bio">
+		<text>Сидит на табуретке в ангаре на Радаре.</text>
+	</string>
+	<string id="hip_hangar_greet_0">
+		<text>Привет.</text>
+	</string>
+	<string id="hip_hangar_ask_who">
+		<text>Кто ты?</text>
+	</string>
+	<string id="hip_hangar_intro_who">
+		<text>Я предоставляю услуги охраны. Однако я только пришла сюда, поэтому нужно время на оформление. Думаю, к моменту как станешь %s - всё уложится. Ну и %s на полноценный доступ к услугам.</text>
+	</string>
+	<string id="hip_hangar_contact_offer">
+		<text>Открыть доступ к услугам — 15 000 RU</text>
+	</string>
+	<string id="hip_hangar_contact_done">
+		<text>Доступ открыт. Можешь нанимать охрану.</text>
+	</string>
+	<string id="hip_hangar_one">
+		<text>Одного</text>
+	</string>
+	<string id="hip_hangar_two">
+		<text>Двоих</text>
+	</string>
+	<string id="hip_hangar_one_0">
+		<text>Новичок, 5000 RU</text>
+	</string>
+	<string id="hip_hangar_one_1">
+		<text>Опытный, 10000 RU</text>
+	</string>
+	<string id="hip_hangar_one_2">
+		<text>Закалённый, 18000 RU</text>
+	</string>
+	<string id="hip_hangar_one_3">
+		<text>Ветеран, 30000 RU</text>
+	</string>
+	<string id="hip_hangar_one_4">
+		<text>Мастер, 50000 RU</text>
+	</string>
+	<string id="hip_hangar_two_0">
+		<text>Новичок, 10000 RU</text>
+	</string>
+	<string id="hip_hangar_two_1">
+		<text>Опытный, 20000 RU</text>
+	</string>
+	<string id="hip_hangar_two_2">
+		<text>Закалённый, 36000 RU</text>
+	</string>
+	<string id="hip_hangar_two_3">
+		<text>Ветеран, 60000 RU</text>
+	</string>
+	<string id="hip_hangar_two_4">
+		<text>Мастер, 100000 RU</text>
+	</string>
+	<string id="hip_hangar_carry">
+		<text>Вынести их вещи в ящик, 4000 RU</text>
+	</string>
+	<string id="hip_hangar_carry_no">
+		<text>Нет</text>
+	</string>
+	<string id="hip_hangar_left_raid">
+		<text>Отданное охране осталось в рейде.</text>
+	</string>
+	<string id="hip_hangar_escort_lost">
+		<text>Охрана не вышла. Отданное ей пропало.</text>
+	</string>
+	<string id="hip_hangar_prices">
+		<text>Посмотреть расценки</text>
+	</string>
+	<string id="hip_hangar_prices_list_core">
+		<text>База за одного бойца:\n1. Новичок  - %c[d_orange]8 000%c[default] \n2. Опытный  - %c[d_orange]15 000%c[default] \n3. Закалённый  - %c[d_orange]25 000%c[default] \n4. Ветеран  - %c[d_orange]40 000%c[default] \n5. Мастер  - %c[d_orange]60 000%c[default] \n \nЦена зависит от разницы между твоим рангом и рангом бойца: боец на ранг ниже  - скидка 15%; ранги совпадают  - обычная цена; боец на ранг выше  - наценка 50%; разница в два ранга и больше  - найм недоступен.\n \nМожно нанять одного или двух бойцов одного ранга. Охрана появляется рядом с тобой в рейде.\n \nВынос добычи: \nновичок  - %c[d_orange]4 000%c[default]; \nопытный  - %c[d_orange]6 000%c[default]; \nзакалённый  - %c[d_orange]8 000%c[default]; \nветеран  - %c[d_orange]12 000%c[default]; \nмастер  - %c[d_orange]16 000%c[default]. \nЯщик вместо карманов охраны; артефакты не принимаются. \nПосле живого выхода добыча переносится в зелёный ящик наград. Без услуги выноса переданные охране вещи пропадут при выходе. Смерть до выхода уничтожает контракт и груз.\n \nПо мере повышения твоего ранга  - дополнительные услуги:\n</text>
+	</string>
+	<string id="hip_hangar_remind">
+		<text>Напомни, что у меня там?</text>
+	</string>
+	<string id="hip_hangar_want">
+		<text>Хочу нанять охрану.</text>
+	</string>
+	<string id="hip_hangar_cancel">
+		<text>Знаешь, я передумал</text>
+	</string>
+	<string id="hip_hangar_yes">
+		<text>Да</text>
+	</string>
+	<string id="hip_hangar_rank_0">
+		<text>новичок</text>
+	</string>
+	<string id="hip_hangar_rank_1">
+		<text>опытный</text>
+	</string>
+	<string id="hip_hangar_rank_2">
+		<text>закалённый</text>
+	</string>
+	<string id="hip_hangar_rank_3">
+		<text>ветеран</text>
+	</string>
+	<string id="hip_hangar_rank_4">
+		<text>мастер</text>
+	</string>
+	<string id="hip_hangar_summary_head">
+		<text>Итого у нас:</text>
+	</string>
+	<string id="hip_hangar_summary_one">
+		<text>Один охранник</text>
+	</string>
+	<string id="hip_hangar_summary_two">
+		<text>Два охранника</text>
+	</string>
+	<string id="hip_hangar_summary_carry">
+		<text>Вынос</text>
+	</string>
+	<string id="hip_hangar_summary_nocarry">
+		<text>Без выноса</text>
+	</string>
+	<string id="hip_hangar_summary_total">
+		<text>Всего</text>
+	</string>
+	<string id="hip_hangar_summary_ask">
+		<text>Всё верно?</text>
+	</string>
+	<string id="hip_hangar_deal_carry">
+		<text>Договорились. Деньги взяла. В рейде они появятся рядом с тобой. Груз клади в их ящик: после возврата на базу сгружу его в зелёный.</text>
+	</string>
+	<string id="hip_hangar_deal_plain">
+		<text>Договорились. Деньги взяла. В рейде они появятся рядом с тобой. Что отдашь им по дороге, при выходе пропадёт.</text>
+	</string>
+	<string id="hip_hangar_status_head">
+		<text>Сейчас у тебя:</text>
+	</string>
+	<string id="hip_hangar_status_paid">
+		<text>Заплачено</text>
+	</string>
+	<string id="hip_hangar_status_cargo">
+		<text>Лимит ящика</text>
+	</string>
+	<string id="hip_hangar_status_pending">
+		<text>Груз ещё едет...</text>
+	</string>
+	<string id="hip_hangar_cargo_heavy">
+		<text>В ящик больше не лезет.</text>
+	</string>
+	<string id="hip_hangar_cargo_arty">
+		<text>Артефакты не беру.</text>
+	</string>
+	<string id="hip_hangar_count_prompt">
+		<text>Одного или двоих?</text>
+	</string>
+	<string id="hip_hangar_rank_prompt">
+		<text>Какой ранг?</text>
+	</string>
+	<string id="hip_hangar_carry_prompt_head">
+		<text>Забрать их вещи в ящик? Это ещё</text>
+	</string>
+	<string id="hip_hangar_carry_yes">
+		<text>Вынести</text>
+	</string>
+	<string id="hip_hangar_rank_blocked">
+		<text>Для тебя сейчас слишком сильный</text>
+	</string>
+	<string id="hip_hangar_boost_prompt">
+		<text>Хочешь улучшить охрану на этот рейд?</text>
+	</string>
+	<string id="hip_hangar_boost_plate_offer">
+		<text>Бронеплиты</text>
+	</string>
+	<string id="hip_hangar_boost_regen_offer">
+		<text>Медицина</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_offer">
+		<text>Боеприпасы</text>
+	</string>
+	<string id="hip_hangar_boost_plate_no">
+		<text>Без плит</text>
+	</string>
+	<string id="hip_hangar_boost_regen_no">
+		<text>Без медицины</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_no">
+		<text>Без патронов</text>
+	</string>
+	<string id="hip_hangar_boost_done">
+		<text>Дальше к итогу</text>
+	</string>
+	<string id="hip_hangar_summary_plate">
+		<text>Бронеплиты</text>
+	</string>
+	<string id="hip_hangar_summary_regen">
+		<text>Медицина</text>
+	</string>
+	<string id="hip_hangar_summary_ammo">
+		<text>Боеприпасы</text>
+	</string>
+	<string id="hip_hangar_menu">
+		<text>Что-нибудь ещё?</text>
+	</string>
+
+	<string id="ui_mcm_menu_hip">
+		<text>Хип</text>
+	</string>
+	<string id="ui_mcm_menu_hip_hire">
+		<text>Найм в ангаре</text>
+	</string>
+	<string id="ui_mcm_menu_hip_boost">
+		<text>Улучшения напарников</text>
+	</string>
+	<string id="ui_mcm_menu_hiphangar">
+		<text>Хип: найм в ангаре</text>
+	</string>
+	<string id="ui_mcm_hiphangar_title">
+		<text>Хип: найм в ангаре</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug">
+		<text>Отладочный пункт у Хипа</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_mode">
+		<text>Режим DEBUG</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_mode_desc">
+		<text>Что делает единственный отладочный пункт диалога.</text>
+	</string>
+	<string id="ui_mcm_hiphangar_debug_desc">
+		<text>Один пункт DEBUG у Хипа. Режим ниже: выдать стажёра / опытного / профи / ветерана / легенду (для проверки усилений) или сразу открыть доступ без ранга и оплаты. По умолчанию выключено.</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_rank">
+		<text>Выдать ранг Стажёр</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_access">
+		<text>Открыть доступ без ранга</text>
+	</string>
+
+	<string id="hip_hangar_debug_offer_rank">
+		<text>DEBUG: выдать ранг Стажёр</text>
+	</string>
+	<string id="hip_hangar_debug_offer_access">
+		<text>DEBUG: открыть доступ без ранга</text>
+	</string>
+	<string id="hip_hangar_debug_rank_done">
+		<text>Готово. Ранг Стажёр  - доступ можно купить как обычно.</text>
+	</string>
+	<string id="hip_hangar_debug_access_done">
+		<text>Готово. Доступ открыт без оплаты.</text>
+	</string>
+	<string id="hip_hangar_boost_intro_plate_head">
+		<text>Хочешь улучшить охрану на этот рейд?\nПервое у нас...\nБронеплиты:</text>
+	</string>
+	<string id="hip_hangar_boost_plate_line">
+		<text>%s, ур.%d — поглощение %d%%, ёмкость %.1f — %s</text>
+	</string>
+	<string id="hip_hangar_boost_plate_note">
+		<text>Голова и непулевой урон плитой не защищены.</text>
+	</string>
+	<string id="hip_hangar_boost_plate_1">
+		<text>кевлар</text>
+	</string>
+	<string id="hip_hangar_boost_plate_2">
+		<text>сталь</text>
+	</string>
+	<string id="hip_hangar_boost_plate_3">
+		<text>керамика</text>
+	</string>
+	<string id="hip_hangar_boost_plate_4">
+		<text>полимер</text>
+	</string>
+	<string id="hip_hangar_boost_intro_med_head">
+		<text>Так, дальше у нас...</text>
+	</string>
+	<string id="hip_hangar_boost_med_line">
+		<text>Медицина — регенит в бою: %.0f%%/с, задержка %.0f с, макс. HP x%.2f — %s</text>
+	</string>
+	<string id="hip_hangar_boost_med_yes">
+		<text>Беру</text>
+	</string>
+	<string id="hip_hangar_boost_med_no">
+		<text>Без медицины</text>
+	</string>
+	<string id="hip_hangar_boost_intro_ammo_head">
+		<text>И напоследок у нас...</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_line">
+		<text>Патроны — больше урона — %s</text>
+	</string>
+	<string id="hip_hangar_boost_ammo_yes">
+		<text>Давай</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_exp">
+		<text>Выдать ранг Опытный</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_pro">
+		<text>Выдать ранг Профи</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_vet">
+		<text>Выдать ранг Ветеран (все усиления)</text>
+	</string>
+	<string id="ui_mcm_lst_hh_dbg_leg">
+		<text>Выдать ранг Легенда</text>
+	</string>
+	<string id="hip_hangar_debug_offer_exp">
+		<text>DEBUG: выдать ранг Опытный</text>
+	</string>
+	<string id="hip_hangar_debug_offer_pro">
+		<text>DEBUG: выдать ранг Профи</text>
+	</string>
+	<string id="hip_hangar_debug_offer_vet">
+		<text>DEBUG: выдать ранг Ветеран</text>
+	</string>
+	<string id="hip_hangar_debug_offer_leg">
+		<text>DEBUG: выдать ранг Легенда</text>
+	</string>
+	<string id="hip_hangar_debug_exp_done">
+		<text>Готово. Ранг Опытный - открыты бронеплиты.</text>
+	</string>
+	<string id="hip_hangar_debug_pro_done">
+		<text>Готово. Ранг Профи - открыты плиты и медицина.</text>
+	</string>
+	<string id="hip_hangar_debug_vet_done">
+		<text>Готово. Ранг Ветеран - открыты все три усиления.</text>
+	</string>
+	<string id="hip_hangar_debug_leg_done">
+		<text>Готово. Ранг Легенда - открыты все три усиления.</text>
+	</string>
+	<string id="hip_hangar_contact_rank_name">
+		<text>стажёр</text>
+	</string>
+	<string id="hip_hangar_price_plate_level">
+		<text>%s - поглощение %d%% пулевого урона - %s</text>
+	</string>
+	<string id="hip_hangar_price_regen">
+		<text>регенит в бою: 2%% макс. HP в секунду, задержка 3 с после попадания - %s</text>
+	</string>
+	<string id="hip_hangar_price_ammo">
+		<text>больше урона - %s</text>
+	</string>
+	<string id="hip_hangar_prices_bonus_note">
+		<text>Здоровье даёт медицина.</text>
+	</string>
+	<string id="hip_hangar_boost_plate_no_plain">
+		<text>Без плит</text>
+	</string>
+	<string id="hip_hangar_guard_stats_head">
+		<text>Статы напарника:</text>
+	</string>
+	<string id="hip_hangar_guard_stats_tier">
+		<text>Тир охраны: %d (%s)</text>
+	</string>
+	<string id="hip_hangar_guard_stats_hp">
+		<text>Текущее HP: %d%%</text>
+	</string>
+	<string id="hip_hangar_guard_stats_maxhp">
+		<text>Максимальный запас HP: x%.2f</text>
+	</string>
+	<string id="hip_hangar_guard_stats_plate">
+		<text>Бронеплита (%s, %d%%) / прочность (%d%%)</text>
+	</string>
+	<string id="hip_hangar_guard_stats_broken">
+		<text>Плита разбита - поглощения нет, ждём самочинки.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_intact">
+		<text>Плита цела.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_regen">
+		<text>Медицина: регенерация 2%/с после 3 с без попаданий.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_damage">
+		<text>Патроны: урон +%d%%.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_note">
+		<text>Экипировка зафиксирована: куртку и ствол заменить нельзя.</text>
+	</string>
+	<string id="hip_hangar_guard_stats_close">
+		<text>Понятно</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_rank">
+		<text>Стажёр</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_exp">
+		<text>Опытный</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_pro">
+		<text>Профи</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_vet">
+		<text>Ветеран</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_leg">
+		<text>Легенда</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode_lst_hh_dbg_access">
+		<text>Открыть доступ</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_none">
+		<text>нет</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_kevlar">
+		<text>кевлар</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_plates">
+		<text>сталь</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_ceramic">
+		<text>керамика</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1_lst_polymer_up">
+		<text>полимер</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_none">
+		<text>нет</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_kevlar">
+		<text>кевлар</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_plates">
+		<text>сталь</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_ceramic">
+		<text>керамика</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2_lst_polymer_up">
+		<text>полимер</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_none">
+		<text>нет</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_kevlar">
+		<text>кевлар</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_plates">
+		<text>сталь</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_ceramic">
+		<text>керамика</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3_lst_polymer_up">
+		<text>полимер</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_none">
+		<text>нет</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_kevlar">
+		<text>кевлар</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_plates">
+		<text>сталь</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_ceramic">
+		<text>керамика</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4_lst_polymer_up">
+		<text>полимер</text>
+	</string>
+	<string id="hip_hangar_guard_stats_ask">
+		<text>%c[120,200,255,255]Расскажи, как ты экипирован.%c[default]</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug">
+		<text>Отладочный пункт у Хипа</text>
+	</string>
+	<string id="ui_mcm_hip_hire_debug_mode">
+		<text>Режим DEBUG</text>
+	</string>
+	<string id="ui_mcm_hip_boost_master">
+		<text>Главный выключатель: улучшения напарников</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen">
+		<text>Восстановление HP</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen_rate">
+		<text>Скорость восстановления HP (% в секунду)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_regen_delay">
+		<text>Задержка восстановления после попадания (сек)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_rank">
+		<text>Мощь по рангу игрока</text>
+	</string>
+	<string id="ui_mcm_hip_boost_rank_damage">
+		<text>Бонус урона за ранг (%)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate">
+		<text>Включить щит-бронеплиту</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_strong">
+		<text>Прочность плиты (множитель ресурса)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_absorb">
+		<text>Поглощение плиты (базовый %)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_repair">
+		<text>Саморемонт плиты в секунду (ресурс)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_msg">
+		<text>Показывать сообщения плиты</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_1">
+		<text>Плита для ранга 1 (стажёр)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_2">
+		<text>Плита для ранга 2 (бывалый / профи)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_3">
+		<text>Плита для ранга 3 (ветеран / эксперт)</text>
+	</string>
+	<string id="ui_mcm_hip_boost_plate_4">
+		<text>Плита для ранга 4 (мастер / легенда)</text>
+	</string>
+	<string id="ui_mcm_hipboost_logging">
+		<text>Логирование ударов в hip_boost_log.txt</text>
+	</string>
+	<string id="ui_mcm_hip_boost_logging">
+		<text>Логирование ударов в hip_boost_log.txt</text>
+	</string>
+	<string id="ui_mcm_hipboost_logging_desc">
+		<text>Пишет попадания/cargo в appdata\logs\hip_boost_log.txt (рядом с xray_*.log), не в корень игры. По умолчанию выкл.</text>
+	</string>
+</string_table>
